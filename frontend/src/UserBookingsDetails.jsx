@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Calendar, Clock, MapPin, AlertCircle, DollarSign, User, Phone } from 'lucide-react';
+import { authHeaders } from '@/lib/api';
 
 export function UserBookings() {
   const { user } = useAuth();
@@ -32,7 +33,7 @@ export function UserBookings() {
       if (!user || !user.id) return;
       
       try {
-        const response = await fetch(`${apiUrl}/bookings/user/${user.id}`);
+        const response = await fetch(`${apiUrl}/bookings/user/${user.id}`, { headers: authHeaders() });
         const data = await response.json();
         
         if (response.ok) {
@@ -111,7 +112,7 @@ export function UserBookings() {
     if (booking.isBidding || booking.status === 'bidding') {
       setBidsLoading(true);
       try {
-        const response = await fetch(`${apiUrl}/bids/booking/${booking.id}`);
+        const response = await fetch(`${apiUrl}/bids/booking/${booking.id}`, { headers: authHeaders() });
         const data = await response.json();
         
         if (response.ok) {
@@ -133,7 +134,7 @@ export function UserBookings() {
   const handleAcceptBid = async (bidId) => {
     setActionLoading(true);
     try {
-      const response = await fetch(`${apiUrl}/bids/${bidId}/accept`, { method: 'PUT' });
+      const response = await fetch(`${apiUrl}/bids/${bidId}/accept`, { method: 'PUT', headers: authHeaders() });
       const data = await response.json();
       if (response.ok) {
         setSelectedBooking({ ...selectedBooking, status: 'accepted' });
@@ -163,7 +164,7 @@ export function UserBookings() {
     try {
       const response = await fetch(`${apiUrl}/bookings/cancel/${selectedBooking.id}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ cancellationReason: 'Cancelled by user' })
       });
       

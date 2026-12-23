@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom'; // Assuming react-router
 import Navbar from './sections/navbar';
 import Footer from './sections/Footer';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { authHeaders } from '@/lib/api';
 
 const apiUrl = import.meta.env.VITE_API_URL;
 
@@ -15,7 +16,7 @@ export function BookingStatus() {
   useEffect(() => {
     const fetchBookingStatus = async () => {
       try {
-        const response = await fetch(`${apiUrl}/bookings/single/${id}`);
+        const response = await fetch(`${apiUrl}/bookings/single/${id}`, { headers: authHeaders() });
         const data = await response.json();
 
         if (!response.ok) throw new Error(data.message || 'Failed to fetch booking status');

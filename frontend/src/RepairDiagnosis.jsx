@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Camera, Upload, Brain, Clock, AlertTriangle, Wrench, DollarSign, Shield } from 'lucide-react';
+import { authHeaders } from '@/lib/api';
 
 export function RepairDiagnosis() {
   const navigate = useNavigate();
@@ -63,7 +64,7 @@ export function RepairDiagnosis() {
 
       const response = await fetch(`${apiUrl}/diagnosis`, { // <-- Use backticks and apiUrl variable
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(payload),
       });
 

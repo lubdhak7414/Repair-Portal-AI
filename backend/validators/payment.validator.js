@@ -2,8 +2,8 @@ import Joi from 'joi';
 
 export const createPaymentSchema = Joi.object({
   booking: Joi.alternatives().try(Joi.string(), Joi.number()).required(),
-  user: Joi.alternatives().try(Joi.string(), Joi.number()).required(),
-  technician: Joi.alternatives().try(Joi.string(), Joi.number()).required(),
+  user: Joi.alternatives().try(Joi.string(), Joi.number()),
+  technician: Joi.alternatives().try(Joi.string(), Joi.number()),
   amount: Joi.number().positive().required(),
   paymentMethod: Joi.string()
     .valid('bkash', 'nagad', 'rocket', 'card', 'cash')

@@ -5,6 +5,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Bar, Doughnut } from 'react-chartjs-2';
+import { authHeaders } from '@/lib/api';
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -85,7 +86,7 @@ function AdminDashboard() {
       const results = {};
       try {
         for (const ep of endpoints) {
-          const res = await fetch(ep.url);
+          const res = await fetch(ep.url, { headers: authHeaders() });
           const json = await res.json();
           results[ep.key] = json;
         }

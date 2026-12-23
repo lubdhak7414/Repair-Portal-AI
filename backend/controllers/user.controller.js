@@ -94,7 +94,7 @@ export const updateUser = async (req, res) => {
       if (!existingUser) {
         return res.status(404).json({ message: 'User not found' });
       }
-      const isMatch = await bcrypt.compare(currentPassword, existingUser.password);
+      const isMatch = await bcrypt.compare(currentPassword, getUserByEmail(existingUser.email).password);
       if (!isMatch) {
         return res.status(400).json({ message: 'Current password is incorrect' });
       }

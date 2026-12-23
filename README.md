@@ -13,15 +13,16 @@ The project runs on a single SQLite database, so there is no external database s
 - Email and password accounts with three roles: customer, technician, and admin (JWT auth).
 - Searchable catalog of repair services with categories and price estimates.
 - Technician search and profiles.
-- Service booking with photo uploads so technicians have context before accepting.
+- Service booking with technician bidding. Photo upload on bookings is not wired up yet.
 - Live booking status (pending, accepted, completed, cancelled) with real-time notifications.
 - Technician bidding as an alternative to direct booking.
 - AI repair diagnosis using Google Gemini, from a text description and optional images.
-- Payments with a configurable platform fee.
+- Payment records with a configurable platform fee. No payment gateway is connected; the payment page is a mock.
 - PDF invoice generation and warranty cards with QR codes.
 - Ratings and reviews after a completed job.
 - Real-time chat between customers and technicians over Socket.io.
-- Admin dashboard for managing services and users.
+- Admin dashboard with user, booking and service statistics. Management actions are available through the API.
+- The technician onboarding page does not save yet. Technicians need a profile (`POST /api/technicians`) before they can bid.
 - Security defaults: Helmet headers, request rate limiting, bcrypt password hashing, and soft deletes.
 
 ## Installation
@@ -203,6 +204,8 @@ ESLint is configured for the frontend:
 npm run lint
 ```
 
+This currently fails: ESLint 9 is installed but the config is still in the old `.eslintrc.cjs` format.
+
 ### Formatting
 
 > TODO: no formatter (such as Prettier) is configured in the repo. Add one if you want consistent formatting across contributors.
@@ -301,7 +304,7 @@ No. The schema is defined in `backend/config/schema.sql` and applied on startup 
    ```
 4. Push the branch and open a pull request against `main`.
 
-Before opening a PR, run `npm test` and `npm run lint` and make sure both pass.
+Before opening a PR, run `npm test` and make sure it passes.
 
 ## License
 

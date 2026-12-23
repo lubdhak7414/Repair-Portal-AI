@@ -1,5 +1,5 @@
 import { createBooking as createBookingModel, getBookingById as getBookingByIdModel, getAllBookings as getAllBookingsModel, updateBooking as updateBookingModel, deleteBooking as deleteBookingModel, updateManyBookings, getBookingsForTechnician, getBookingsForTechnicianOrPendingServices } from "../models/booking.model.js";
-import { getUserById } from "../models/user.model.js";
+import { getUserById, publicUser } from "../models/user.model.js";
 import { getTechnicianById, getTechnicianByUserId, technicianHasService } from "../models/technician.model.js";
 import eventEmitter from "../services/eventEmitter.js";
 import { getServiceById } from "../models/service.model.js";
@@ -23,11 +23,11 @@ export const createBooking = async (req, res) => {
         } = req.body;
 
         const bookingData = {
-            user,
+            user: req.user.role === 'admin' ? user : req.user.id,
             service,
             description,
             images,
-            preferredDate,
+            preferredDate: new Date(preferredDate).toISOString(),
             preferredTime,
             urgency,
             address,
@@ -57,9 +57,7 @@ export const getBookingById = async (req, res) => {
         }
 
         // Owner check: must be booking owner, assigned technician, or admin
-        if (req.user.role !== 'admin' &&
-            booking.user !== req.user.id &&
-            (!booking.technician || booking.technician !== req.user.id)) {
+        if (req.user.role !== 'admin' && booking.user !== req.user.id) {
           // Also check if user is the technician's user_id
           let isTechOwner = false;
           if (booking.technician) {
@@ -86,11 +84,26 @@ export const getBookingById = async (req, res) => {
 // Update booking
 export const updateBooking = async (req, res) => {
     try {
-        const updatedBooking = updateBookingModel(req.params.id, req.body);
-
-        if (!updatedBooking) {
+        const booking = getBookingByIdModel(req.params.id);
+        if (!booking) {
             return res.status(404).json({ message: "Booking not found" });
         }
+
+        let changes = req.body;
+        if (req.user.role !== 'admin') {
+            if (booking.user !== req.user.id) {
+                return res.status(403).json({ message: 'Not authorized to update this booking' });
+            }
+            if (!['pending', 'bidding'].includes(booking.status)) {
+                return res.status(400).json({ message: 'Booking can no longer be edited' });
+            }
+            // Status, technician and prices are never customer-editable
+            const editable = ['description', 'preferredDate', 'preferredTime', 'urgency', 'address', 'images'];
+            changes = Object.fromEntries(Object.entries(req.body).filter(([key]) => editable.includes(key)));
+        }
+        if (changes.preferredDate) changes.preferredDate = new Date(changes.preferredDate).toISOString();
+
+        const updatedBooking = updateBookingModel(req.params.id, changes);
 
         res.status(200).json(updatedBooking);
     } catch (error) {
@@ -107,9 +120,16 @@ export const deleteBooking = async (req, res) => {
             return res.status(404).json({ message: "Booking not found" });
         }
 
+        if (req.user.role !== 'admin' && existing.user !== req.user.id) {
+            return res.status(403).json({ message: 'Not authorized to delete this booking' });
+        }
+        if (existing.status === 'completed') {
+            return res.status(400).json({ message: 'Cannot cancel a completed booking' });
+        }
+
         const cancelledBooking = updateBookingModel(req.params.id, {
             status: 'cancelled',
-            cancellationReason: 'Deleted by admin',
+            cancellationReason: req.user.role === 'admin' ? 'Deleted by admin' : 'Deleted by user',
             cancelledAt: new Date().toISOString(),
         });
         res.status(200).json({ message: "Booking cancelled successfully", booking: cancelledBooking });
@@ -363,9 +383,7 @@ export const getBookingStatus = async (req, res) => {
         }
 
         // Owner check: must be booking owner, assigned technician, or admin
-        if (req.user.role !== 'admin' &&
-            booking.user !== req.user.id &&
-            (!booking.technician || booking.technician !== req.user.id)) {
+        if (req.user.role !== 'admin' && booking.user !== req.user.id) {
           let isTechOwner = false;
           if (booking.technician) {
             const tech = getTechnicianById(booking.technician);
@@ -429,7 +447,7 @@ export const getBiddingBookings = async (req, res) => {
 
         // Populate related data
         const populatedBookings = biddingBookings.map(b => {
-            b.userData = getUserById(b.user);
+            b.userData = publicUser(getUserById(b.user));
             b.technicianData = b.technician ? getTechnicianById(b.technician) : null;
             b.serviceData = getServiceById(b.service);
             return b;
@@ -475,7 +493,7 @@ export const getTechnicianBookings = async (req, res) => {
                 bookings = [];
             } else {
                 bookings = getAllBookingsModel({ status: 'pending' }).filter(b =>
-                    serviceIds.includes(b.service)
+                    serviceIds.includes(b.service) && (!b.technician || b.technician === technician.id)
                 );
             }
         } else {
@@ -535,13 +553,13 @@ export const getAllTechnicianBookings = async (req, res) => {
 export const updateTechnicianBookingStatus = async (req, res) => {
     try {
         const { bookingId } = req.params;
-        const { status, userId, cancellationReason } = req.body;
+        const { status, cancellationReason } = req.body;
 
         if (!["accepted", "rejected", "in-progress", "completed", "cancelled", "pending"].includes(status)) {
             return res.status(400).json({ message: "Invalid status" });
         }
 
-        const technician = getTechnicianByUserId(userId);
+        const technician = getTechnicianByUserId(req.user.id);
         if (!technician) {
             return res.status(404).json({ message: "Technician not found for this user" });
         }
@@ -553,30 +571,31 @@ export const updateTechnicianBookingStatus = async (req, res) => {
 
         const updateFields = {};
 
+        const assignedToMe = booking.technician === technician.id;
+        const open = booking.status === 'pending' && !booking.technician
+            && technicianHasService(technician.id, booking.service);
+        if (!assignedToMe && !open) {
+            return res.status(403).json({ message: "Unauthorized action" });
+        }
+
         // For pending -> accepted: Assign technician
         if (booking.status === 'pending' && status === 'accepted') {
-            if (!technicianHasService(technician.id, booking.service)) {
-                return res.status(403).json({ message: "Technician doesn't offer this service" });
-            }
-
             updateFields.technician = technician.id;
             updateFields.status = 'accepted';
         }
-        // For pending -> rejected/cancelled
+        // For pending -> rejected/cancelled. Declining an open request leaves it
+        // for other technicians; declining a direct request cancels it.
         else if (booking.status === 'pending' && (status === 'rejected' || status === 'cancelled')) {
-            updateFields.status = status;
-            if (cancellationReason) {
-                updateFields.cancellationReason = cancellationReason;
+            if (assignedToMe) {
+                updateFields.status = 'cancelled';
+                if (cancellationReason) {
+                    updateFields.cancellationReason = cancellationReason;
+                }
+                updateFields.cancelledAt = new Date().toISOString();
             }
-            updateFields.cancelledAt = new Date().toISOString();
         }
         // For other status updates
         else {
-            // Validate technician ownership
-            if (booking.technician && booking.technician.toString() !== technician.id.toString()) {
-                return res.status(403).json({ message: "Unauthorized action" });
-            }
-
             // Validate status transitions
             const validTransitions = {
                 'accepted': ['in-progress', 'cancelled'],

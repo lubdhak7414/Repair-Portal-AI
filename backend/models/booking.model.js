@@ -221,7 +221,7 @@ export function getBookingsForTechnicianOrPendingServices(technicianId, serviceI
   const sql = `
     SELECT * FROM bookings
     WHERE technician_id = ?
-       OR (status = 'pending' AND service_id IN (${placeholders}))
+       OR (status = 'pending' AND technician_id IS NULL AND service_id IN (${placeholders}))
     ORDER BY created_at DESC
   `;
   const rows = db.prepare(sql).all(technicianId, ...serviceIds);

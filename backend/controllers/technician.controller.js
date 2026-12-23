@@ -1,5 +1,5 @@
-import { createTechnician as createTechnicianModel, getTechnicianById as getTechnicianByIdModel, getTechnicianByUserId, getAllTechnicians as getAllTechniciansModel, searchTechnicians as searchTechniciansModel, updateTechnician, deleteTechnician as deleteTechnicianModel, addTechnicianService, addTechnicianAvailability, addTechnicianServiceArea, addTechnicianCertification, clearTechnicianServices, clearTechnicianAvailability, clearTechnicianServiceAreas, clearTechnicianCertifications } from "../models/technician.model.js";
-import { getUserById, searchUsersByName } from "../models/user.model.js";
+import { createTechnician as createTechnicianModel, getTechnicianById as getTechnicianByIdModel, getTechnicianByUserId, getAllTechnicians as getAllTechniciansModel, searchTechnicians as searchTechniciansModel, updateTechnician, deleteTechnician as deleteTechnicianModel, addTechnicianService, addTechnicianAvailability, addTechnicianServiceArea, addTechnicianCertification, clearTechnicianServices, clearTechnicianAvailability, clearTechnicianServiceAreas, clearTechnicianCertifications, technicianHasService } from "../models/technician.model.js";
+import { getUserById, publicUser, searchUsersByName } from "../models/user.model.js";
 import { getBookingsForTechnician } from "../models/booking.model.js";
 import { getServiceById, getServiceByName } from "../models/service.model.js";
 
@@ -105,7 +105,7 @@ export const searchTechnicians = async (req, res) => {
 
         // Enrich technicians with user data
         const enrichedTechnicians = result.technicians.map(tech => {
-            tech.userData = getUserById(tech.user);
+            tech.userData = publicUser(getUserById(tech.user));
             return tech;
         });
 
@@ -131,7 +131,7 @@ export const getTechnicianById = async (req, res) => {
         }
 
         // Enrich with user data
-        technician.userData = getUserById(technician.user);
+        technician.userData = publicUser(getUserById(technician.user));
 
         res.status(200).json(technician);
     } catch (error) {
@@ -149,6 +149,10 @@ export const getTechnicianDashboard = async (req, res) => {
 
         if (!technician) {
             return res.status(404).json({ message: "Technician not found" });
+        }
+
+        if (technician.user !== req.user.id) {
+            return res.status(403).json({ message: 'Not authorized to view this dashboard' });
         }
 
         technician.userData = getUserById(technician.user);
@@ -182,7 +186,7 @@ export const getTechnicianDashboard = async (req, res) => {
 export const updateBookingStatus = async (req, res) => {
     try {
         const { bookingId } = req.params;
-        const { status, technicianId } = req.body;
+        const { status } = req.body;
 
         if (!['accepted', 'rejected'].includes(status)) {
             return res.status(400).json({ message: "Invalid status" });
@@ -195,12 +199,23 @@ export const updateBookingStatus = async (req, res) => {
             return res.status(404).json({ message: "Booking not found" });
         }
 
-        // Verify this technician is assigned to the booking
-        if (booking.technician && booking.technician.toString() !== technicianId.toString()) {
+        // Identity comes from the token, never from the request body
+        const technician = getTechnicianByUserId(req.user.id);
+        const assignedToMe = technician && booking.technician === technician.id;
+        const open = technician && !booking.technician && technicianHasService(technician.id, booking.service);
+        if (!assignedToMe && !open) {
             return res.status(403).json({ message: "Not authorized for this booking" });
         }
+        if (booking.status !== 'pending') {
+            return res.status(400).json({ message: "Booking is no longer pending" });
+        }
 
-        const updatedBooking = updateBooking(bookingId, { status });
+        // "rejected" is not a stored status: declining a direct request cancels it,
+        // declining an open request leaves it for other technicians.
+        const changes = status === 'accepted'
+            ? { status: 'accepted', technician: technician.id }
+            : assignedToMe ? { status: 'cancelled', cancelledAt: new Date().toISOString() } : {};
+        const updatedBooking = updateBooking(bookingId, changes);
 
         // Enrich response
         updatedBooking.userData = getUserById(updatedBooking.user);
@@ -223,7 +238,7 @@ export const getAllTechniciansListing = async (req, res) => {
 
         // Enrich with user data
         const enrichedTechnicians = technicians.map(tech => {
-            tech.userData = getUserById(tech.user);
+            tech.userData = publicUser(getUserById(tech.user));
             return tech;
         });
 
@@ -294,15 +309,15 @@ export const searchTechniciansByPost = async (req, res) => {
 
         // Enrich with user data
         technicians = technicians.map(tech => {
-            tech.userData = getUserById(tech.user);
+            tech.userData = publicUser(getUserById(tech.user));
             return tech;
         });
 
         // Apply name filter (search by user name)
         if (name) {
-            const nameRegex = new RegExp(name, 'i');
+            const needle = name.toLowerCase();
             technicians = technicians.filter(tech =>
-                tech.userData && nameRegex.test(tech.userData.name)
+                tech.userData && tech.userData.name.toLowerCase().includes(needle)
             );
         }
 
@@ -329,6 +344,10 @@ export const createOrUpdateTechnician = async (req, res) => {
         // Validate required fields
         if (!userId || !services || !experience || !hourlyRate) {
             return res.status(400).json({ message: 'Missing required fields' });
+        }
+
+        if (req.user.role !== 'admin' && String(userId) !== String(req.user.id)) {
+            return res.status(403).json({ message: 'You can only edit your own technician profile' });
         }
 
         // Check if user exists and is a technician

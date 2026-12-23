@@ -1,15 +1,13 @@
-import { createReview as createReviewModel, getReviewByBooking, getTechnicianReviews as getTechnicianReviewsModel, getAllReviewsByTechnician, updateReview, getTechnicianRatingStats } from "../models/review.model.js";
+import { createReview as createReviewModel, getReviewByBooking, getReviewById, getTechnicianReviews as getTechnicianReviewsModel, getAllReviewsByTechnician, updateReview, getTechnicianRatingStats } from "../models/review.model.js";
 import { getBookingById } from "../models/booking.model.js";
-import { updateTechnician, getTechnicianById as getTechnicianByIdModel } from "../models/technician.model.js";
-import { getUserById } from "../models/user.model.js";
+import { updateTechnician, getTechnicianByUserId } from "../models/technician.model.js";
+import { getUserById, publicUser } from "../models/user.model.js";
 
 // Create review
 export const createReview = async (req, res) => {
     try {
         const {
             booking,
-            user,
-            technician,
             rating,
             comment,
             images,
@@ -23,6 +21,15 @@ export const createReview = async (req, res) => {
             return res.status(400).json({
                 message: "Can only review completed bookings"
             });
+        }
+
+        if (existingBooking.user !== req.user.id) {
+            return res.status(403).json({ message: 'Not authorized to review this booking' });
+        }
+        const user = existingBooking.user;
+        const technician = existingBooking.technician;
+        if (!technician) {
+            return res.status(400).json({ message: 'Booking has no assigned technician' });
         }
 
         // Check if review already exists
@@ -87,8 +94,9 @@ export const getTechnicianReviews = async (req, res) => {
 
         // Enrich with user data
         const enrichedReviews = result.reviews.map(r => {
-            r.userData = getUserById(r.user);
-            r.bookingData = getBookingById(r.booking);
+            // Public endpoint: no contact details or addresses
+            r.userData = r.isAnonymous ? null : publicUser(getUserById(r.user));
+            if (r.isAnonymous) delete r.user;
             return r;
         });
 
@@ -108,14 +116,16 @@ export const getTechnicianReviews = async (req, res) => {
 export const respondToReview = async (req, res) => {
     try {
         const { reviewId } = req.params;
-        const { comment, technicianId } = req.body;
+        const { comment } = req.body;
 
-        // Owner check: verify the technician belongs to the authenticated user
-        if (technicianId) {
-            const tech = getTechnicianByIdModel(technicianId);
-            if (!tech || tech.user !== req.user.id) {
-                return res.status(403).json({ message: 'Not authorized to respond to this review' });
-            }
+        const existing = getReviewById(reviewId);
+        if (!existing) {
+            return res.status(404).json({ message: "Review not found" });
+        }
+
+        const tech = getTechnicianByUserId(req.user.id);
+        if (!tech || existing.technician !== tech.id) {
+            return res.status(403).json({ message: 'Not authorized to respond to this review' });
         }
 
         const review = updateReview(reviewId, {

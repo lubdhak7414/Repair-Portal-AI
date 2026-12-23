@@ -168,7 +168,7 @@ const SearchTechnicians = () => {
                 alt="Profile"
               />
               <div className="tech-profile">
-                <h3><span style={{fontWeight:'700',fontSize:'1.4rem',marginRight:'30px'}}>Name:</span>{tech.user.name}</h3>
+                <h3><span style={{fontWeight:'700',fontSize:'1.4rem',marginRight:'30px'}}>Name:</span>{tech.userData?.name}</h3>
 
                 <h3><span style={{fontWeight:'700',fontSize:'1.4rem',marginRight:'10px'}}>Services:</span>
                    {tech.services?.map(service => service.name).join(" , ") || "No services listed"}
@@ -190,7 +190,7 @@ const SearchTechnicians = () => {
                 <p><span style={{fontWeight:'700'}}>Hourly Rate:  </span> {tech.hourlyRate} Tk</p>
                 <h3><span style={{fontWeight:'700',fontSize:'1.4rem',marginRight:'10px'}}>Is Available: </span>{tech.isAvailable ? "Yes" : "No"}</h3>
                 <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'1rem',marginTop:'30px'}}>
-                  <button style={{backgroundColor:'#707070' }} onClick={() => setCurrentChat(tech.user)}>Chat</button>
+                  <button style={{backgroundColor:'#707070' }} disabled={!user} onClick={() => setCurrentChat(tech.userData)}>Chat</button>
                   <button style={{backgroundColor:'#2f72cb'}}>Book Now</button>
                 </div>
 

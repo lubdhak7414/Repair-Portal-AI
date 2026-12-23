@@ -1,4 +1,5 @@
 import { createPayment as createPaymentModel, getPaymentById, getPaymentByBooking as getPaymentByBookingModel, updatePayment } from "../models/payment.model.js";
+import { getBidsByBooking } from "../models/bid.model.js";
 import { getBookingById } from "../models/booking.model.js";
 import { getUserById } from "../models/user.model.js";
 import { getTechnicianById } from "../models/technician.model.js";
@@ -6,13 +7,7 @@ import { getTechnicianById } from "../models/technician.model.js";
 // Create payment
 export const createPayment = async (req, res) => {
     try {
-        const {
-            booking,
-            user,
-            technician,
-            amount,
-            paymentMethod
-        } = req.body;
+        const { booking, amount, paymentMethod } = req.body;
 
         // Verify booking exists and is completed
         const existingBooking = getBookingById(booking);
@@ -21,6 +16,28 @@ export const createPayment = async (req, res) => {
                 message: "Booking not found or not completed"
             });
         }
+        if (existingBooking.user !== req.user.id) {
+            return res.status(403).json({ message: 'Not authorized to pay for this booking' });
+        }
+        if (!existingBooking.technician) {
+            return res.status(400).json({ message: 'Booking has no assigned technician' });
+        }
+
+        const existingPayment = getPaymentByBookingModel(booking);
+        if (existingPayment) {
+            return res.status(400).json({ message: 'A payment already exists for this booking' });
+        }
+
+        // Use the server-side price when there is one
+        const acceptedBid = getBidsByBooking(booking, { status: 'accepted' })[0];
+        const price = existingBooking.finalCost ?? acceptedBid?.bidAmount;
+        if (price != null && amount !== price) {
+            return res.status(400).json({ message: `Amount must be ${price}` });
+        }
+
+        // Payer and payee come from the booking, not the request body
+        const user = existingBooking.user;
+        const technician = existingBooking.technician;
 
         const platformFeeRate = parseFloat(process.env.PLATFORM_FEE_PERCENT) / 100 || 0.05;
         const platformFee = amount * platformFeeRate;

@@ -59,6 +59,7 @@ export const createInvoice = async (req, res) => {
         }
 
         const invoiceNumber = generateInvoiceNumber();
+        const price = booking.finalCost ?? payment.amount;
 
         const invoice = createInvoiceModel({
             booking: bookingId,
@@ -73,12 +74,12 @@ export const createInvoice = async (req, res) => {
             itemsBreakdown: [{
                 description: bookingService ? bookingService.name : '',
                 quantity: 1,
-                unitPrice: booking.finalCost,
-                totalPrice: booking.finalCost
+                unitPrice: price,
+                totalPrice: price
             }],
-            subtotal: booking.finalCost,
+            subtotal: price,
             platformFee: payment.platformFee,
-            totalAmount: booking.finalCost,
+            totalAmount: price,
             billingAddress: booking.address ? { street: booking.address } : {},
             serviceDate: booking.completedAt
         });

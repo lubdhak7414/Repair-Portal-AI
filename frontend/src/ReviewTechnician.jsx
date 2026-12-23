@@ -6,6 +6,7 @@ import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '@/componen
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
+import { authHeaders } from '@/lib/api';
 
 const apiUrl = import.meta.env.VITE_API_URL;
 
@@ -28,7 +29,7 @@ export function ReviewTechnician() {
   useEffect(() => {
     const fetchBooking = async () => {
       try {
-        const res = await fetch(`${apiUrl}/bookings/single/${bookingId}`);
+        const res = await fetch(`${apiUrl}/bookings/single/${bookingId}`, { headers: authHeaders() });
         const data = await res.json();
         if (!res.ok) throw new Error(data.message || 'Failed to fetch booking');
         setBooking(data);
@@ -46,7 +47,7 @@ export function ReviewTechnician() {
     try {
       const res = await fetch(`${apiUrl}/reviews`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           booking: booking.id,
           user: booking.user,
