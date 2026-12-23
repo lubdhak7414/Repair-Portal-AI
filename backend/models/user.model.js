@@ -70,7 +70,7 @@ export function getUsersByRole(role) {
 
 export function updateUser(id, fields) {
   const db = getDb();
-  const allowed = ['name', 'phone', 'picture', 'address_street', 'address_city', 'address_area', 'address_postal_code', 'is_active', 'password'];
+  const allowed = ['name', 'phone', 'picture', 'address_street', 'address_city', 'address_area', 'address_postal_code', 'is_active', 'password', 'role'];
   const sets = [];
   const values = [];
   for (const [key, val] of Object.entries(fields)) {

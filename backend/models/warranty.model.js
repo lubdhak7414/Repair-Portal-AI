@@ -66,6 +66,11 @@ export function getWarrantyById(id) {
   return rowToWarranty(db.prepare('SELECT * FROM warranties WHERE id = ?').get(id));
 }
 
+export function getWarrantyByNumber(warrantyNumber) {
+  const db = getDb();
+  return rowToWarranty(db.prepare('SELECT * FROM warranties WHERE warranty_number = ?').get(warrantyNumber));
+}
+
 export function getWarrantyByBooking(bookingId) {
   const db = getDb();
   return rowToWarranty(db.prepare('SELECT * FROM warranties WHERE booking_id = ?').get(bookingId));

@@ -63,6 +63,13 @@ describe('Users: privilege escalation is blocked', () => {
     expect(res.body.name).toBe('Climber'); // other fields still applied
   });
 
+  it('lets an admin change a role', async () => {
+    const { id } = await registerAndLogin();
+    const { token } = await createAdminAndLogin();
+    const res = await request(app).put(`/api/users/${id}`).set('Authorization', `Bearer ${token}`).send({ role: 'technician' });
+    expect(res.body.role).toBe('technician');
+  });
+
   it('prevents one user from editing another user’s profile (403)', async () => {
     const victim = await registerAndLogin();
     const attacker = await registerAndLogin();

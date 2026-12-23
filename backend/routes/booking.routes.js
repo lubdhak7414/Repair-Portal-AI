@@ -26,6 +26,7 @@ const router = express.Router();
 // All booking routes require authentication
 router.post("/", authenticate, validate(createBookingSchema), createBooking);
 router.get("/single/:id", authenticate, getBookingById);
+router.put('/bulk-cancel', authenticate, authorize('admin'), bulkCancelBookings); // before /:id
 router.put("/:id", authenticate, validate(updateBookingSchema), updateBooking);
 router.delete("/:id", authenticate, deleteBooking);
 router.get("/", authenticate, authorize('admin'), getAllBookings);
@@ -33,7 +34,6 @@ router.put('/cancel/:id', authenticate, validate(cancelBookingSchema), cancelBoo
 router.put('/reschedule/:id', authenticate, validate(rescheduleBookingSchema), rescheduleBooking);
 router.get('/history/:id', authenticate, getBookingHistory);
 router.get('/user/:userId/cancellable', authenticate, getUserCancellableBookings);
-router.put('/bulk-cancel', authenticate, authorize('admin'), bulkCancelBookings);
 router.get("/status/:id", authenticate, getBookingStatus);
 router.get("/user/:userId", authenticate, getUserBookings);
 router.get('/bidding-bookings', authenticate, authorize('technician', 'admin'), getBiddingBookings);

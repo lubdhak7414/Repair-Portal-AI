@@ -4,6 +4,12 @@ import { getTechnicianById, getTechnicianByUserId, technicianHasService } from "
 import eventEmitter from "../services/eventEmitter.js";
 import { getServiceById } from "../models/service.model.js";
 
+// A technician gets the customer's contact details only once the booking is theirs
+const customerFor = (technician, booking) => {
+    const customer = getUserById(booking.user);
+    return booking.technician === technician.id ? customer : publicUser(customer);
+};
+
 // Create a new booking
 export const createBooking = async (req, res) => {
     try {
@@ -102,6 +108,10 @@ export const updateBooking = async (req, res) => {
             changes = Object.fromEntries(Object.entries(req.body).filter(([key]) => editable.includes(key)));
         }
         if (changes.preferredDate) changes.preferredDate = new Date(changes.preferredDate).toISOString();
+        // Invoices and warranties need a completion date
+        if (changes.status === 'completed' && !booking.completedAt && !changes.completedAt) {
+            changes.completedAt = new Date().toISOString();
+        }
 
         const updatedBooking = updateBookingModel(req.params.id, changes);
 
@@ -439,11 +449,10 @@ export const getUserBookings = async (req, res) => {
 // Get all bookings with bidding enabled
 export const getBiddingBookings = async (req, res) => {
     try {
-        const biddingBookings = getAllBookingsModel({ isBidding: true });
-
-        if (!biddingBookings || biddingBookings.length === 0) {
-            return res.status(404).json({ message: "No bookings found with bidding enabled" });
-        }
+        // Technicians only see jobs still open for bids, not past customers' addresses
+        const biddingBookings = getAllBookingsModel({ isBidding: true }).filter(b =>
+            req.user.role === 'admin' || (!b.technician && ['pending', 'bidding'].includes(b.status))
+        );
 
         // Populate related data
         const populatedBookings = biddingBookings.map(b => {
@@ -502,7 +511,7 @@ export const getTechnicianBookings = async (req, res) => {
 
         // Enrich with user and service data
         const enrichedBookings = bookings.map(booking => {
-            booking.userData = getUserById(booking.user);
+            booking.userData = customerFor(technician, booking);
             booking.serviceData = getServiceById(booking.service);
             return booking;
         });
@@ -537,7 +546,7 @@ export const getAllTechnicianBookings = async (req, res) => {
 
         // Enrich with user and service data
         const enrichedBookings = bookings.map(booking => {
-            booking.userData = getUserById(booking.user);
+            booking.userData = customerFor(technician, booking);
             booking.serviceData = getServiceById(booking.service);
             return booking;
         }).filter(booking => booking && booking.id && (booking.userData || booking.status === 'pending'));
@@ -623,12 +632,13 @@ export const updateTechnicianBookingStatus = async (req, res) => {
 
         const updatedBooking = updateBookingModel(bookingId, updateFields);
 
-        // Emit booking status change event for socket notifications (Phase 8)
-        if (booking.user) {
+        // Emit booking status change event for socket notifications (Phase 8).
+        // Declining an open request changes nothing, so there is nothing to announce.
+        if (booking.user && updateFields.status) {
             eventEmitter.emit('bookingStatusChanged', {
                 booking: updatedBooking,
                 userId: booking.user,
-                newStatus: updateFields.status || status,
+                newStatus: updateFields.status,
             });
         }
 

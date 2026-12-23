@@ -143,7 +143,7 @@ export function updateBooking(id, fields) {
       values.push(val);
     }
   }
-  if (sets.length === 0) return getBookingById(id);
+  if (sets.length === 0 && !Array.isArray(fields.images)) return getBookingById(id);
   sets.push("updated_at = datetime('now')");
   values.push(id);
   db.prepare(`UPDATE bookings SET ${sets.join(', ')} WHERE id = ?`).run(...values);

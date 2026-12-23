@@ -18,7 +18,7 @@ The project runs on a single SQLite database, so there is no external database s
 - Technician bidding as an alternative to direct booking.
 - AI repair diagnosis using Google Gemini, from a text description and optional images.
 - Payment records with a configurable platform fee. No payment gateway is connected; the payment page is a mock.
-- PDF invoice generation and warranty cards with QR codes.
+- PDF invoice generation and warranty cards with QR codes. Downloading a PDF needs the owner's or an admin's login token.
 - Ratings and reviews after a completed job.
 - Real-time chat between customers and technicians over Socket.io.
 - Admin dashboard with user, booking and service statistics. Management actions are available through the API.
@@ -58,7 +58,7 @@ cp .env.example .env
 cp frontend/.env.example frontend/.env
 ```
 
-At minimum, set `JWT_SECRET` in `.env`. Set `GEMINI_API_KEY` too if you plan to use AI diagnosis. See [Configuration](#configuration) for the full list.
+At minimum, set `JWT_SECRET` in `.env`. The server will not start with the example value. Set `GEMINI_API_KEY` too if you plan to use AI diagnosis. See [Configuration](#configuration) for the full list.
 
 ### Database setup
 

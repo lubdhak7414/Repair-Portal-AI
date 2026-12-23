@@ -5,7 +5,10 @@ import rateLimit from "express-rate-limit";
 import { getDb } from "./config/db.js";
 import apiRoutes from "./routes/index.js";
 import cors from "cors";
+import { authenticate } from './middleware/auth.js';
 import { errorHandler } from './middleware/error-handler.js';
+import { getInvoiceByNumber } from './models/invoice.model.js';
+import { getWarrantyByNumber } from './models/warranty.model.js';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 
@@ -49,8 +52,22 @@ app.use(cors({ origin: corsOrigin }));
 // Middleware — single express.json
 app.use(express.json({ limit: '10mb' }));
 
-// Serve uploaded files (invoices, warranties, booking images)
-app.use('/uploads', express.static(join(__dirname, 'uploads')));
+// Booking images are public. Invoice and warranty PDFs hold customer details, so
+// they need a login token and are only sent to their owner or an admin.
+const UPLOADS_DIR = join(__dirname, 'uploads');
+app.use('/uploads/bookings', express.static(join(UPLOADS_DIR, 'bookings')));
+
+const servePdf = (folder, findByNumber) => (req, res, next) => {
+  const record = findByNumber(req.params.file.replace(/\.pdf$/, ''));
+  if (!record?.pdfUrl || (req.user.role !== 'admin' && record.user !== req.user.id)) {
+    return res.status(404).json({ message: 'File not found' });
+  }
+  res.sendFile(record.pdfUrl.split('/').pop(), { root: join(UPLOADS_DIR, folder) }, (err) => {
+    if (err) next(err);
+  });
+};
+app.get('/uploads/invoices/:file', authenticate, servePdf('invoices', getInvoiceByNumber));
+app.get('/uploads/warranties/:file', authenticate, servePdf('warranties', getWarrantyByNumber));
 
 // Initialize DB
 getDb();

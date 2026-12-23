@@ -218,7 +218,8 @@ export const updateBookingStatus = async (req, res) => {
         const updatedBooking = updateBooking(bookingId, changes);
 
         // Enrich response
-        updatedBooking.userData = getUserById(updatedBooking.user);
+        const customer = getUserById(updatedBooking.user);
+        updatedBooking.userData = updatedBooking.technician === technician.id ? customer : publicUser(customer);
         updatedBooking.serviceData = getServiceById(updatedBooking.service);
 
         res.status(200).json({

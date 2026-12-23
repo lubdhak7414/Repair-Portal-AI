@@ -1,10 +1,13 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createServer } from 'http';
+import { rmSync } from 'fs';
+import { fileURLToPath } from 'url';
 import { io as connect } from 'socket.io-client';
 import { app, request, registerAndLogin, createAdminAndLogin } from './helpers.js';
 import { createService } from '../models/service.model.js';
 import { createTechnician, addTechnicianService } from '../models/technician.model.js';
 import { attachSocket } from '../services/socket.js';
+import eventEmitter from '../services/eventEmitter.js';
 
 const auth = (who) => ({ Authorization: `Bearer ${who.token}` });
 let customer, stranger, admin, tech, otherTech, profile, service;
@@ -127,6 +130,85 @@ describe('access control', () => {
     const shown = await request(app).get(`/api/reviews/technician/${profile.id}`);
     expect(shown.body.reviews[0].userData).toBeNull();
     expect(shown.body.reviews[0]).not.toHaveProperty('user');
+  });
+});
+
+describe('documents, contact details and notifications', () => {
+  async function completedDocs() {
+    const booking = await book({ technician: profile.id });
+    // Admin completes it without sending a completion date
+    const done = await request(app).put(`/api/bookings/${booking.id}`).set(auth(admin)).send({ status: 'completed', finalCost: 50 });
+    expect(done.body.completedAt).toBeTruthy();
+    await request(app).post('/api/payments').set(auth(customer)).send({ booking: booking.id, amount: 50, paymentMethod: 'cash' });
+    const invoice = await request(app).post(`/api/invoices/booking/${booking.id}`).set(auth(admin));
+    const warranty = await request(app).post(`/api/warranties/booking/${booking.id}`).set(auth(admin));
+    return [`/api/invoices/${invoice.body.invoice.id}/pdf`, `/api/warranties/${warranty.body.warranty.id}/pdf`];
+  }
+
+  it('serves invoice and warranty PDFs only to their owner or an admin', async () => {
+    for (const route of await completedDocs()) {
+      const { pdfUrl } = (await request(app).get(route).set(auth(customer))).body;
+      const file = fileURLToPath(new URL(`..${pdfUrl}`, import.meta.url));
+      try {
+        expect((await request(app).get(pdfUrl)).status).toBe(401);
+        expect((await request(app).get(pdfUrl).set(auth(stranger))).status).toBe(404);
+        for (const sneaky of [
+          pdfUrl.replace('/uploads/', '/uploads/bookings/..%2f'),
+          pdfUrl.replace('/uploads/', '/uploads//'),
+          pdfUrl.replace('invoices', '%69nvoices').replace('warranties', '%77arranties'),
+          pdfUrl.replace('/uploads/', '/UPLOADS/'),
+        ]) {
+          expect((await request(app).get(sneaky)).headers['content-type']).not.toBe('application/pdf');
+        }
+        for (const who of [customer, admin]) {
+          const res = await request(app).get(pdfUrl).set(auth(who));
+          expect(res.status).toBe(200);
+          expect(res.headers['content-type']).toBe('application/pdf');
+        }
+      } finally {
+        rmSync(file, { force: true });
+      }
+    }
+  });
+
+  it('shows customer contact details only to the assigned technician', async () => {
+    const booking = await book();
+    const pending = async (who) => (await request(app)
+      .get(`/api/bookings/technician/${who.id}/bookings?status=pending`).set(auth(who))).body.find((b) => b.id === booking.id);
+    expect(Object.keys((await pending(tech)).userData).sort()).toEqual(['id', 'name', 'picture']);
+    await request(app).patch(`/api/bookings/technician/${booking.id}/status`).set(auth(tech)).send({ status: 'accepted' });
+    const mine = await request(app).get(`/api/bookings/technician/${tech.id}/bookings?status=accepted`).set(auth(tech));
+    expect(mine.body.find((b) => b.id === booking.id).userData.phone).toBeTruthy();
+  });
+
+  it('does not tell the customer a request was cancelled when one technician declines it', async () => {
+    const booking = await book();
+    const events = [];
+    const listen = (e) => events.push(e.newStatus);
+    eventEmitter.on('bookingStatusChanged', listen);
+    const patch = (status) => request(app).patch(`/api/bookings/technician/${booking.id}/status`).set(auth(tech)).send({ status });
+    expect((await patch('cancelled')).body.status).toBe('pending');
+    expect((await patch('accepted')).body.status).toBe('accepted');
+    eventEmitter.off('bookingStatusChanged', listen);
+    expect(events).toEqual(['accepted']);
+  });
+
+  it('lists only open jobs for bidding', async () => {
+    const booking = await book({ isBidding: true });
+    const listed = async () => (await request(app).get('/api/bookings/bidding-bookings').set(auth(tech))).body.bookings
+      .some((b) => b.id === booking.id);
+    expect(await listed()).toBe(true);
+    await request(app).delete(`/api/bookings/${booking.id}`).set(auth(customer));
+    expect(await listed()).toBe(false);
+  });
+
+  it('reaches bulk cancel and saves an images-only edit', async () => {
+    const booking = await book();
+    const edit = await request(app).put(`/api/bookings/${booking.id}`).set(auth(customer)).send({ images: ['a.png'] });
+    expect(edit.body.images).toEqual(['a.png']);
+    const bulk = await request(app).put('/api/bookings/bulk-cancel').set(auth(admin)).send({ bookingIds: [booking.id] });
+    expect(bulk.status).toBe(200);
+    expect(bulk.body.cancelledCount).toBe(1);
   });
 });
 
