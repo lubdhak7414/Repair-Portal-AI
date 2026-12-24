@@ -94,20 +94,20 @@ export function TechnicianBidsPage() {
               >
                 <CardHeader>
                   <div className="flex justify-between items-start">
-                    <CardTitle className="text-lg">{bid.booking.service}</CardTitle>
+                    <CardTitle className="text-lg">{bid.bookingData?.serviceData?.name || 'Service'}</CardTitle>
                     <Badge className={getStatusColor(bid.status)}>
                       {bid.status}
                     </Badge>
                   </div>
                   <CardDescription className="text-sm text-muted-foreground">
-                    {bid.booking.description}
+                    {bid.bookingData?.description}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div className="space-y-2">
                     <div className="flex items-center gap-2 text-sm">
                       <Calendar className="h-4 w-4 text-muted-foreground" />
-                      <span>{new Date(bid.booking.preferredDate).toLocaleDateString()}</span>
+                      <span>{bid.bookingData ? new Date(bid.bookingData.preferredDate).toLocaleDateString() : ''}</span>
                     </div>
                     <div className="flex items-center gap-2 text-sm">
                       <DollarSign className="h-4 w-4 text-muted-foreground" />

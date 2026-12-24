@@ -50,9 +50,13 @@ const ChatBox = ({ currentUser, otherUser, onClose }) => {
       };
       
       socket.on('receiveMessage', handleReceiveMessage);
+      // A reconnected socket is in no rooms until it joins again
+      const rejoin = () => socket.emit('joinConversation', conversationId);
+      socket.on('connect', rejoin);
       
       return () => {
         socket.off('receiveMessage', handleReceiveMessage);
+        socket.off('connect', rejoin);
         socket.emit('leaveConversation', conversationId);
       };
     }
@@ -77,10 +81,10 @@ const ChatBox = ({ currentUser, otherUser, onClose }) => {
       content: newMessage.trim(),
     };
 
-    if (socket) {
-      socket.emit('sendMessage', messageData);
-    }
+    // Keep the text in the box while there is no connection, so it is not lost
+    if (!socket?.connected) return;
 
+    socket.emit('sendMessage', messageData);
     setNewMessage('');
   };
   return (

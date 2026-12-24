@@ -45,8 +45,8 @@ export function BookingStatus() {
             <CardTitle>Booking #{booking.id}</CardTitle>
           </CardHeader>
           <CardContent>
-            <p><strong>Service:</strong> {booking.service?.name}</p>
-            <p><strong>Technician:</strong> {booking.technician?.name || 'Not assigned yet'}</p>
+            <p><strong>Service:</strong> {booking.serviceData?.name}</p>
+            <p><strong>Technician:</strong> {booking.technicianData?.userData?.name || 'Not assigned yet'}</p>
             <p><strong>Status:</strong> <span className="font-bold">{booking.status}</span></p>
             <p><strong>Preferred Date:</strong> {new Date(booking.preferredDate).toLocaleString()}</p>
             <p><strong>Address:</strong> {booking.address}</p>

@@ -35,7 +35,7 @@ export function ServiceBooking() {
     // Fetch available services for the booking
     const fetchServices = async () => {
       try {
-        const response = await fetch(`${apiUrl}/services/`);
+        const response = await fetch(`${apiUrl}/services?limit=100`);
         const data = await response.json();
         if (response.ok) {
           setServices(data.services);

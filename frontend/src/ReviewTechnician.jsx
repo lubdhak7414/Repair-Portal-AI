@@ -61,7 +61,7 @@ export function ReviewTechnician() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || 'Failed to submit review');
       alert('Review submitted successfully!');
-      navigate('/reviews'); // or wherever you want
+      navigate('/user-bookings');
     } catch (err) {
       setError(err.message);
     }

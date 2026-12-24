@@ -2,7 +2,8 @@
 "use client";
 
 import { useState, useEffect } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
+import { authHeaders } from '@/lib/api';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -13,6 +14,8 @@ import { Textarea } from "@/components/ui/textarea";
 export function TechnicianOnboarding() {
   // Use the useParams hook to get the userId from the URL
   const { userId } = useParams();
+  const navigate = useNavigate();
+  const [error, setError] = useState('');
 
   const [formData, setFormData] = useState({
     services: '',
@@ -87,15 +90,52 @@ export function TechnicianOnboarding() {
     }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    // Use the userId from useParams here
-    console.log("Technician Onboarding Data:", {
-      user: userId,
-      ...formData,
-    });
-    // Now you can make an API call to your backend using the userId
-    // e.g., await createTechnicianProfile(userId, formData);
+    setError('');
+    const apiUrl = import.meta.env.VITE_API_URL;
+
+    try {
+      // Services are typed as names or categories; the API wants their ids
+      const { services: offered } = await (await fetch(`${apiUrl}/services?limit=100`)).json();
+      const ids = [];
+      for (const entry of formData.services.split(',').map((item) => item.trim()).filter(Boolean)) {
+        const wanted = entry.toLowerCase();
+        const found = offered.filter((s) => [s.name, s.category].some((v) => v.toLowerCase() === wanted));
+        if (found.length === 0) {
+          setError(`We don't offer "${entry}". Choose from: ${offered.map((s) => s.name).join(', ')}`);
+          return;
+        }
+        ids.push(...found.map((s) => s.id));
+      }
+
+      // "City (Area, Area); City (Area)"
+      const serviceArea = formData.serviceArea.split(';').map((part) => part.trim()).filter(Boolean).map((part) => {
+        const [, city, areas = ''] = part.match(/^([^(]*)(?:\(([^)]*)\))?/);
+        return { city: city.trim(), areas: areas.split(',').map((a) => a.trim()).filter(Boolean) };
+      }).map(({ city, areas }) => (areas.length ? { city, areas } : { city }));
+
+      const response = await fetch(`${apiUrl}/technicians`, {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          userId,
+          services: ids,
+          experience: Number(formData.experience),
+          hourlyRate: Number(formData.hourlyRate.replace(/[^0-9.]/g, '')),
+          availability: formData.availability,
+          serviceArea,
+          certifications: formData.certifications,
+        }),
+      });
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.errors?.map((item) => item.message).join(', ') || data.message || 'Failed to save profile');
+      }
+      navigate('/dashboard');
+    } catch (err) {
+      setError(err.message);
+    }
   };
 
   // Helper for availability inputs
@@ -258,6 +298,7 @@ export function TechnicianOnboarding() {
               </Button>
             </div>
           </div>
+          {error && <p className="text-red-500 text-sm mt-4">{error}</p>}
           <CardFooter className="flex-col gap-2 mt-6 p-0">
             <Button type="submit" className="w-full">
               Complete Onboarding
