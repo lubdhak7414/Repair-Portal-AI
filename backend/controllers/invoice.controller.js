@@ -5,6 +5,7 @@ import { getUserById } from "../models/user.model.js";
 import { getTechnicianById } from "../models/technician.model.js";
 import { getServiceById } from "../models/service.model.js";
 import PDFDocument from 'pdfkit';
+import { positiveInt, text } from '../utils.js';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { writeFileSync, mkdirSync, existsSync } from 'fs';
@@ -86,7 +87,7 @@ export const createInvoice = async (req, res) => {
 
         res.status(201).json({
             message: "Invoice created successfully",
-            invoice
+            invoice: payment.status === 'completed' ? updateInvoice(invoice.id, { status: 'paid' }) : invoice
         });
     } catch (error) {
         console.error("Create Invoice Error:", error);
@@ -130,12 +131,12 @@ export const getUserInvoices = async (req, res) => {
             return res.status(403).json({ message: 'Not authorized to view these invoices' });
         }
 
-        const { page = 1, limit = 10, status } = req.query;
+        const { page, limit, status } = req.query;
 
         const result = getUserInvoicesModel(userId, {
-            status,
-            page: Number(page),
-            limit: Number(limit)
+            status: text(status),
+            page: positiveInt(page, 1, 1e6),
+            limit: positiveInt(limit, 10, 100)
         });
 
         res.status(200).json(result);

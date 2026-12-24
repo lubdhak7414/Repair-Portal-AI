@@ -8,6 +8,7 @@ import {
   deleteConversation as deleteConversationModel,
   deleteUserConversations as deleteUserConversationsModel,
 } from '../models/message.model.js';
+import { positiveInt } from '../utils.js';
 import { getUserById } from '../models/user.model.js';
 
 // Send a message (from chat.controller.js)
@@ -18,6 +19,10 @@ export const sendMessage = async (req, res) => {
     // Owner check: sender must match authenticated user
     if (String(req.user.id) !== String(sender)) {
       return res.status(403).json({ message: 'Cannot send message as another user' });
+    }
+
+    if (!getUserById(receiver)) {
+      return res.status(404).json({ message: 'Recipient not found' });
     }
 
     const convId = conversationId || [sender, receiver].sort().join('-');
@@ -61,11 +66,11 @@ export const getChatHistory = async (req, res) => {
       return res.status(403).json({ message: 'Not authorized to view this conversation' });
     }
 
-    const { page = 1, limit = 50 } = req.query;
+    const { page, limit } = req.query;
 
     const result = getConversationMessages(Number(userId), Number(otherUserId), {
-      page: Number(page),
-      limit: Number(limit),
+      page: positiveInt(page, 1, 1e6),
+      limit: positiveInt(limit, 50, 200),
     });
 
     // Enrich messages with sender/receiver data
@@ -169,7 +174,8 @@ export const getUserConversationsWithDetails = async (req, res) => {
 
     res.json(populatedConversations);
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    console.error('Message Error:', err);
+    res.status(500).json({ message: 'Server Error' });
   }
 };
 
@@ -208,7 +214,8 @@ export const deleteUserConversations = async (req, res) => {
     deleteUserConversationsModel(Number(userId));
     res.json({ success: true });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    console.error('Message Error:', err);
+    res.status(500).json({ message: 'Server Error' });
   }
 };
 
@@ -229,6 +236,7 @@ export const deleteConversation = async (req, res) => {
     deleteConversationModel(Number(userId), Number(otherUserId));
     res.json({ success: true });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    console.error('Message Error:', err);
+    res.status(500).json({ message: 'Server Error' });
   }
 };

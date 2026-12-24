@@ -1,4 +1,5 @@
 import { createService as createServiceModel, getServiceById as getServiceByIdModel, getAllServices as getAllServicesModel, updateService as updateServiceModel, deleteService as deleteServiceModel, getDistinctCategories } from "../models/service.model.js";
+import { positiveInt, text } from "../utils.js";
 
 // Create a new service
 export const createService = async (req, res) => {
@@ -34,14 +35,14 @@ export const createService = async (req, res) => {
 // Get all services (Browse Repair Services)
 export const getAllServices = async (req, res) => {
     try {
-        const { category, search, page = 1, limit = 10 } = req.query;
+        const { category, search, page, limit } = req.query;
 
         const result = getAllServicesModel({
-            category,
-            search,
+            category: text(category),
+            search: text(search),
             isActive: true,
-            page: Number(page),
-            limit: Number(limit)
+            page: positiveInt(page, 1, 1e6),
+            limit: positiveInt(limit, 10, 100)
         });
 
         res.status(200).json(result);
@@ -85,7 +86,7 @@ export const updateService = async (req, res) => {
         if (category !== undefined) fields.category = category;
         if (description !== undefined) fields.description = description;
         if (image !== undefined) fields.image = image;
-        if (isActive !== undefined) fields.isActive = isActive;
+        if (isActive !== undefined) fields.isActive = isActive ? 1 : 0;
         if (estimatedPrice?.min !== undefined) fields.estimatedPrice_min = estimatedPrice.min;
         if (estimatedPrice?.max !== undefined) fields.estimatedPrice_max = estimatedPrice.max;
         if (estimatedDuration !== undefined) fields.estimatedDuration = estimatedDuration;
@@ -112,6 +113,9 @@ export const deleteService = async (req, res) => {
         deleteServiceModel(req.params.id);
         res.status(200).json({ message: "Service deleted successfully" });
     } catch (error) {
+        if (error.code === 'SQLITE_CONSTRAINT_FOREIGNKEY') {
+            return res.status(409).json({ message: 'This service has bookings on record. Set it to inactive instead.' });
+        }
         console.error("Delete Service Error:", error);
         res.status(500).json({ message: "Server Error" });
     }

@@ -105,6 +105,13 @@ CREATE TABLE IF NOT EXISTS bookings (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- Open requests a technician has declined, so they are not offered again
+CREATE TABLE IF NOT EXISTS booking_declines (
+  booking_id INTEGER NOT NULL REFERENCES bookings(id) ON DELETE CASCADE,
+  technician_id INTEGER NOT NULL REFERENCES technicians(id) ON DELETE CASCADE,
+  PRIMARY KEY (booking_id, technician_id)
+);
+
 -- Booking images
 CREATE TABLE IF NOT EXISTS booking_images (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

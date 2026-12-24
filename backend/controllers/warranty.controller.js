@@ -6,6 +6,7 @@ import { getTechnicianById } from "../models/technician.model.js";
 import { getServiceById } from "../models/service.model.js";
 import PDFDocument from 'pdfkit';
 import QRCode from 'qrcode';
+import { positiveInt } from '../utils.js';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { writeFileSync, mkdirSync, existsSync } from 'fs';
@@ -163,12 +164,12 @@ export const getUserWarranties = async (req, res) => {
             return res.status(403).json({ message: 'Not authorized to view these warranties' });
         }
 
-        const { page = 1, limit = 10, status = 'active' } = req.query;
+        const { page, limit, status = 'active' } = req.query;
 
         const result = getUserWarrantiesModel(userId, {
             status,
-            page: Number(page),
-            limit: Number(limit)
+            page: positiveInt(page, 1, 1e6),
+            limit: positiveInt(limit, 10, 100)
         });
 
         res.status(200).json(result);

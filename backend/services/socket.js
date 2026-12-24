@@ -19,6 +19,7 @@ export function attachSocket(httpServer, corsOrigin) {
       const user = getUserById(decoded.userId || decoded.id);
       if (!user || !user.is_active) return next(new Error('Authentication required'));
       socket.data.userId = user.id;
+      socket.data.expiresAt = decoded.exp * 1000;
       next();
     } catch {
       next(new Error('Authentication required'));
@@ -29,6 +30,10 @@ export function attachSocket(httpServer, corsOrigin) {
     const me = socket.data.userId;
     // Notification room is derived from the token, not from anything the client sends
     socket.join(`user:${me}`);
+
+    // The connection ends when the login token does
+    const expiry = setTimeout(() => socket.disconnect(true), Math.max(0, socket.data.expiresAt - Date.now()));
+    socket.on('disconnect', () => clearTimeout(expiry));
 
     socket.on('joinConversation', (conversationId) => {
       const ids = String(conversationId).split('_');
@@ -59,6 +64,8 @@ export function attachSocket(httpServer, corsOrigin) {
       socket.leave(String(conversationId));
     });
   });
+
+  eventEmitter.on('userDeactivated', (userId) => io.in(`user:${userId}`).disconnectSockets(true));
 
   // Booking status changes emitted by controllers
   eventEmitter.on('bookingStatusChanged', ({ booking, userId, newStatus }) => {

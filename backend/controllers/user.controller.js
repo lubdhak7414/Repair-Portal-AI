@@ -1,5 +1,6 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import eventEmitter from '../services/eventEmitter.js';
 import { createUser as createUserModel, getUserById as getUserByIdModel, getUserByEmail, getAllUsers as getAllUsersModel, updateUser as updateUserModel, deleteUser as deleteUserModel } from '../models/user.model.js';
 
 // Create a new user
@@ -106,6 +107,7 @@ export const updateUser = async (req, res) => {
     if (!updatedUser) {
       return res.status(404).json({ message: 'User not found' });
     }
+    if (fields.is_active === 0) eventEmitter.emit('userDeactivated', updatedUser.id);
     const { password: _pw, ...userWithoutPassword } = updatedUser;
     res.status(200).json(userWithoutPassword);
   } catch (error) {
@@ -122,6 +124,7 @@ export const deleteUser = async (req, res) => {
       return res.status(404).json({ message: 'User not found' });
     }
     updateUserModel(req.params.id, { is_active: 0 });
+    eventEmitter.emit('userDeactivated', existingUser.id);
     res.status(200).json({ message: 'User deactivated successfully' });
   } catch (error) {
     console.error('Delete User Error:', error);
@@ -154,13 +157,14 @@ export const loginUser = async (req, res) => {
       return res.status(400).json({ message: 'Invalid credentials' });
     }
 
-    if (!user.is_active) {
-      return res.status(403).json({ message: 'Account is deactivated' });
-    }
-
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) {
       return res.status(400).json({ message: 'Invalid credentials' });
+    }
+
+    // Only someone who knows the password learns the account is deactivated
+    if (!user.is_active) {
+      return res.status(403).json({ message: 'Account is deactivated' });
     }
 
     const token = jwt.sign(

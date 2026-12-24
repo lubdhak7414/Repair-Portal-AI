@@ -1,8 +1,31 @@
-import { createBooking as createBookingModel, getBookingById as getBookingByIdModel, getAllBookings as getAllBookingsModel, updateBooking as updateBookingModel, deleteBooking as deleteBookingModel, updateManyBookings, getBookingsForTechnician, getBookingsForTechnicianOrPendingServices } from "../models/booking.model.js";
+import { createBooking as createBookingModel, getBookingById as getBookingByIdModel, getAllBookings as getAllBookingsModel, updateBooking as updateBookingModel, deleteBooking as deleteBookingModel, updateManyBookings, getBookingsForTechnician, getBookingsForTechnicianOrPendingServices, declineBooking, getDeclinedBookingIds } from "../models/booking.model.js";
 import { getUserById, publicUser } from "../models/user.model.js";
 import { getTechnicianById, getTechnicianByUserId, technicianHasService } from "../models/technician.model.js";
 import eventEmitter from "../services/eventEmitter.js";
 import { getServiceById } from "../models/service.model.js";
+import { isPastDate } from "../utils.js";
+
+// Technician profile plus the name and phone the customer needs
+const technicianFor = (id) => {
+    const technician = id ? getTechnicianById(id) : null;
+    if (technician) {
+        const u = getUserById(technician.user);
+        technician.userData = u ? { id: u.id, name: u.name, picture: u.picture, phone: u.phone } : null;
+    }
+    return technician;
+};
+
+// Returns why a new booking cannot be made, or null
+const bookingProblem = ({ user, service, technician, preferredDate }) => {
+    if (!getUserById(user)) return 'Customer not found';
+    if (!getServiceById(service)?.isActive) return 'This service is not available';
+    if (technician) {
+        const profile = getTechnicianById(technician);
+        if (!profile || !getUserById(profile.user)?.is_active) return 'This technician is not available';
+    }
+    if (isPastDate(preferredDate)) return 'Preferred date cannot be in the past';
+    return null;
+};
 
 // A technician gets the customer's contact details only once the booking is theirs
 const customerFor = (technician, booking) => {
@@ -45,6 +68,9 @@ export const createBooking = async (req, res) => {
 
         if (isBidding) bookingData.status = "bidding";
 
+        const problem = bookingProblem(bookingData);
+        if (problem) return res.status(400).json({ message: problem });
+
         const booking = createBookingModel(bookingData);
         res.status(201).json(booking);
     } catch (error) {
@@ -77,7 +103,7 @@ export const getBookingById = async (req, res) => {
 
         // Populate related data
         booking.userData = getUserById(booking.user);
-        booking.technicianData = booking.technician ? getTechnicianById(booking.technician) : null;
+        booking.technicianData = technicianFor(booking.technician);
         booking.serviceData = getServiceById(booking.service);
 
         res.status(200).json(booking);
@@ -107,6 +133,9 @@ export const updateBooking = async (req, res) => {
             const editable = ['description', 'preferredDate', 'preferredTime', 'urgency', 'address', 'images'];
             changes = Object.fromEntries(Object.entries(req.body).filter(([key]) => editable.includes(key)));
         }
+        if (req.user.role !== 'admin' && changes.preferredDate && isPastDate(changes.preferredDate)) {
+            return res.status(400).json({ message: 'Preferred date cannot be in the past' });
+        }
         if (changes.preferredDate) changes.preferredDate = new Date(changes.preferredDate).toISOString();
         // Invoices and warranties need a completion date
         if (changes.status === 'completed' && !booking.completedAt && !changes.completedAt) {
@@ -135,6 +164,10 @@ export const deleteBooking = async (req, res) => {
         }
         if (existing.status === 'completed') {
             return res.status(400).json({ message: 'Cannot cancel a completed booking' });
+        }
+        // Keep the original cancellation reason and date
+        if (existing.status === 'cancelled') {
+            return res.status(400).json({ message: 'Booking is already cancelled' });
         }
 
         const cancelledBooking = updateBookingModel(req.params.id, {
@@ -429,7 +462,7 @@ export const getUserBookings = async (req, res) => {
 
         // Populate related data
         const populatedBookings = bookings.map(b => {
-            b.technicianData = b.technician ? getTechnicianById(b.technician) : null;
+            b.technicianData = technicianFor(b.technician);
             b.serviceData = getServiceById(b.service);
             return b;
         });
@@ -449,9 +482,12 @@ export const getUserBookings = async (req, res) => {
 // Get all bookings with bidding enabled
 export const getBiddingBookings = async (req, res) => {
     try {
-        // Technicians only see jobs still open for bids, not past customers' addresses
+        // Technicians only see jobs they can still bid on, not past customers' addresses
+        const profile = getTechnicianByUserId(req.user.id);
         const biddingBookings = getAllBookingsModel({ isBidding: true }).filter(b =>
-            req.user.role === 'admin' || (!b.technician && ['pending', 'bidding'].includes(b.status))
+            req.user.role === 'admin' || (profile && !b.technician && ['pending', 'bidding'].includes(b.status)
+                && technicianHasService(profile.id, b.service)
+                && !(b.biddingDeadline && new Date(b.biddingDeadline) < new Date()))
         );
 
         // Populate related data
@@ -501,8 +537,11 @@ export const getTechnicianBookings = async (req, res) => {
             if (serviceIds.length === 0) {
                 bookings = [];
             } else {
+                const declined = getDeclinedBookingIds(technician.id);
                 bookings = getAllBookingsModel({ status: 'pending' }).filter(b =>
-                    serviceIds.includes(b.service) && (!b.technician || b.technician === technician.id)
+                    serviceIds.includes(b.service) && (b.technician
+                        ? b.technician === technician.id
+                        : !declined.has(b.id))
                 );
             }
         } else {
@@ -518,7 +557,8 @@ export const getTechnicianBookings = async (req, res) => {
 
         res.status(200).json(enrichedBookings);
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        console.error('Technician booking error:', error);
+        res.status(500).json({ message: 'Server Error' });
     }
 };
 
@@ -542,7 +582,9 @@ export const getAllTechnicianBookings = async (req, res) => {
         }
 
         const serviceIds = (technician.services || []).map(s => s.id);
-        const bookings = getBookingsForTechnicianOrPendingServices(technician.id, serviceIds);
+        const declined = getDeclinedBookingIds(technician.id);
+        const bookings = getBookingsForTechnicianOrPendingServices(technician.id, serviceIds)
+            .filter(b => b.technician || !declined.has(b.id));
 
         // Enrich with user and service data
         const enrichedBookings = bookings.map(booking => {
@@ -554,7 +596,8 @@ export const getAllTechnicianBookings = async (req, res) => {
         res.status(200).json(enrichedBookings);
     } catch (error) {
         console.error('Error fetching all technician bookings:', error);
-        res.status(500).json({ message: error.message });
+        console.error('Technician booking error:', error);
+        res.status(500).json({ message: 'Server Error' });
     }
 };
 
@@ -601,6 +644,8 @@ export const updateTechnicianBookingStatus = async (req, res) => {
                     updateFields.cancellationReason = cancellationReason;
                 }
                 updateFields.cancelledAt = new Date().toISOString();
+            } else {
+                declineBooking(booking.id, technician.id);
             }
         }
         // For other status updates
@@ -644,6 +689,7 @@ export const updateTechnicianBookingStatus = async (req, res) => {
 
         res.status(200).json(updatedBooking);
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        console.error('Technician booking error:', error);
+        res.status(500).json({ message: 'Server Error' });
     }
 };

@@ -2,6 +2,7 @@ import { createReview as createReviewModel, getReviewByBooking, getReviewById, g
 import { getBookingById } from "../models/booking.model.js";
 import { updateTechnician, getTechnicianByUserId } from "../models/technician.model.js";
 import { getUserById, publicUser } from "../models/user.model.js";
+import { positiveInt } from "../utils.js";
 
 // Create review
 export const createReview = async (req, res) => {
@@ -84,19 +85,22 @@ const updateTechnicianRating = (technicianId) => {
 export const getTechnicianReviews = async (req, res) => {
     try {
         const { technicianId } = req.params;
-        const { page = 1, limit = 10 } = req.query;
+        const { page, limit } = req.query;
 
         const result = getTechnicianReviewsModel(technicianId, {
             isVisible: true,
-            page: Number(page),
-            limit: Number(limit)
+            page: positiveInt(page, 1, 1e6),
+            limit: positiveInt(limit, 10, 100)
         });
 
         // Enrich with user data
         const enrichedReviews = result.reviews.map(r => {
             // Public endpoint: no contact details or addresses
             r.userData = r.isAnonymous ? null : publicUser(getUserById(r.user));
-            if (r.isAnonymous) delete r.user;
+            if (r.isAnonymous) {
+                delete r.user;
+                delete r.booking; // the technician knows whose booking it was
+            }
             return r;
         });
 
@@ -135,6 +139,11 @@ export const respondToReview = async (req, res) => {
 
         if (!review) {
             return res.status(404).json({ message: "Review not found" });
+        }
+
+        if (review.isAnonymous) {
+            delete review.user;
+            delete review.booking;
         }
 
         res.status(200).json({

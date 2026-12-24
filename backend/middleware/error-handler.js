@@ -18,7 +18,8 @@ export function errorHandler(err, req, res, next) {
   }
 
   // Generic error with status
-  res.status(err.status || 500).json({
-    message: err.message || 'Internal server error',
+  const status = err.status || 500;
+  res.status(status).json({
+    message: status < 500 && err.message ? err.message : 'Internal server error',
   });
 }
