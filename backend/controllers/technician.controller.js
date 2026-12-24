@@ -1,7 +1,8 @@
-import { createTechnician as createTechnicianModel, getTechnicianById as getTechnicianByIdModel, getTechnicianByUserId, getAllTechnicians as getAllTechniciansModel, searchTechnicians as searchTechniciansModel, updateTechnician, deleteTechnician as deleteTechnicianModel, addTechnicianService, addTechnicianAvailability, addTechnicianServiceArea, addTechnicianCertification, clearTechnicianServices, clearTechnicianAvailability, clearTechnicianServiceAreas, clearTechnicianCertifications } from "../models/technician.model.js";
-import { getUserById, searchUsersByName } from "../models/user.model.js";
+import { createTechnician as createTechnicianModel, getTechnicianById as getTechnicianByIdModel, getTechnicianByUserId, getAllTechnicians as getAllTechniciansModel, searchTechnicians as searchTechniciansModel, updateTechnician, deleteTechnician as deleteTechnicianModel, addTechnicianService, addTechnicianAvailability, addTechnicianServiceArea, addTechnicianCertification, clearTechnicianServices, clearTechnicianAvailability, clearTechnicianServiceAreas, clearTechnicianCertifications, technicianHasService, getServiceIdsMatching, runInTransaction } from "../models/technician.model.js";
+import { getUserById, publicUser, searchUsersByName } from "../models/user.model.js";
 import { getBookingsForTechnician } from "../models/booking.model.js";
-import { getServiceById, getServiceByName } from "../models/service.model.js";
+import { getServiceById } from "../models/service.model.js";
+import { positiveInt, text } from "../utils.js";
 
 // Create technician profile
 export const createTechnician = async (req, res) => {
@@ -90,22 +91,22 @@ export const searchTechnicians = async (req, res) => {
             minRating,
             maxRate,
             availability,
-            page = 1,
-            limit = 10
+            page,
+            limit
         } = req.query;
 
         const result = searchTechniciansModel({
-            service,
-            city: location,
-            minRating,
-            maxRate,
-            page: Number(page),
-            limit: Number(limit)
+            service: text(service),
+            city: text(location),
+            minRating: text(minRating),
+            maxRate: text(maxRate),
+            page: positiveInt(page, 1, 1e6),
+            limit: positiveInt(limit, 10, 100)
         });
 
         // Enrich technicians with user data
         const enrichedTechnicians = result.technicians.map(tech => {
-            tech.userData = getUserById(tech.user);
+            tech.userData = publicUser(getUserById(tech.user));
             return tech;
         });
 
@@ -131,7 +132,7 @@ export const getTechnicianById = async (req, res) => {
         }
 
         // Enrich with user data
-        technician.userData = getUserById(technician.user);
+        technician.userData = publicUser(getUserById(technician.user));
 
         res.status(200).json(technician);
     } catch (error) {
@@ -149,6 +150,10 @@ export const getTechnicianDashboard = async (req, res) => {
 
         if (!technician) {
             return res.status(404).json({ message: "Technician not found" });
+        }
+
+        if (technician.user !== req.user.id) {
+            return res.status(403).json({ message: 'Not authorized to view this dashboard' });
         }
 
         technician.userData = getUserById(technician.user);
@@ -182,28 +187,41 @@ export const getTechnicianDashboard = async (req, res) => {
 export const updateBookingStatus = async (req, res) => {
     try {
         const { bookingId } = req.params;
-        const { status, technicianId } = req.body;
+        const { status } = req.body;
 
         if (!['accepted', 'rejected'].includes(status)) {
             return res.status(400).json({ message: "Invalid status" });
         }
 
-        const { getBookingById: getBooking, updateBooking } = await import("../models/booking.model.js");
+        const { getBookingById: getBooking, updateBooking, declineBooking } = await import("../models/booking.model.js");
         const booking = getBooking(bookingId);
 
         if (!booking) {
             return res.status(404).json({ message: "Booking not found" });
         }
 
-        // Verify this technician is assigned to the booking
-        if (booking.technician && booking.technician.toString() !== technicianId.toString()) {
+        // Identity comes from the token, never from the request body
+        const technician = getTechnicianByUserId(req.user.id);
+        const assignedToMe = technician && booking.technician === technician.id;
+        const open = technician && !booking.technician && technicianHasService(technician.id, booking.service);
+        if (!assignedToMe && !open) {
             return res.status(403).json({ message: "Not authorized for this booking" });
         }
+        if (booking.status !== 'pending') {
+            return res.status(400).json({ message: "Booking is no longer pending" });
+        }
 
-        const updatedBooking = updateBooking(bookingId, { status });
+        // "rejected" is not a stored status: declining a direct request cancels it,
+        // declining an open request leaves it for other technicians.
+        const changes = status === 'accepted'
+            ? { status: 'accepted', technician: technician.id }
+            : assignedToMe ? { status: 'cancelled', cancelledAt: new Date().toISOString() } : {};
+        if (status === 'rejected' && !assignedToMe) declineBooking(booking.id, technician.id);
+        const updatedBooking = updateBooking(bookingId, changes);
 
         // Enrich response
-        updatedBooking.userData = getUserById(updatedBooking.user);
+        const customer = getUserById(updatedBooking.user);
+        updatedBooking.userData = updatedBooking.technician === technician.id ? customer : publicUser(customer);
         updatedBooking.serviceData = getServiceById(updatedBooking.service);
 
         res.status(200).json({
@@ -223,7 +241,7 @@ export const getAllTechniciansListing = async (req, res) => {
 
         // Enrich with user data
         const enrichedTechnicians = technicians.map(tech => {
-            tech.userData = getUserById(tech.user);
+            tech.userData = publicUser(getUserById(tech.user));
             return tech;
         });
 
@@ -251,6 +269,9 @@ export const deleteTechnicianById = async (req, res) => {
 
         res.json({ message: 'Technician deleted successfully' });
     } catch (error) {
+        if (error.code === 'SQLITE_CONSTRAINT_FOREIGNKEY') {
+            return res.status(409).json({ message: 'This technician has bookings on record. Deactivate the user account instead.' });
+        }
         console.error('Error deleting technician:', error);
         res.status(500).json({
             message: 'Server error while deleting technician',
@@ -264,18 +285,14 @@ export const searchTechniciansByPost = async (req, res) => {
     try {
         const { name, services, minRating, city, area, experience } = req.body;
 
-        // If filtering by service name (string), look up the service ID
+        // The filter may be a service id, a service name or a category
         let serviceId = null;
         if (services) {
             if (/^\d+$/.test(services)) {
                 serviceId = Number(services);
             } else {
-                const service = getServiceByName(services);
-                if (service) {
-                    serviceId = service.id;
-                } else {
-                    return res.json([]);
-                }
+                serviceId = getServiceIdsMatching(services);
+                if (serviceId.length === 0) return res.json([]);
             }
         }
 
@@ -294,15 +311,15 @@ export const searchTechniciansByPost = async (req, res) => {
 
         // Enrich with user data
         technicians = technicians.map(tech => {
-            tech.userData = getUserById(tech.user);
+            tech.userData = publicUser(getUserById(tech.user));
             return tech;
         });
 
         // Apply name filter (search by user name)
         if (name) {
-            const nameRegex = new RegExp(name, 'i');
+            const needle = name.toLowerCase();
             technicians = technicians.filter(tech =>
-                tech.userData && nameRegex.test(tech.userData.name)
+                tech.userData && tech.userData.name.toLowerCase().includes(needle)
             );
         }
 
@@ -327,8 +344,12 @@ export const createOrUpdateTechnician = async (req, res) => {
         } = req.body;
 
         // Validate required fields
-        if (!userId || !services || !experience || !hourlyRate) {
+        if (!userId || !services || experience === undefined || experience === null || experience === '' || !hourlyRate) {
             return res.status(400).json({ message: 'Missing required fields' });
+        }
+
+        if (req.user.role !== 'admin' && String(userId) !== String(req.user.id)) {
+            return res.status(403).json({ message: 'You can only edit your own technician profile' });
         }
 
         // Check if user exists and is a technician
@@ -340,102 +361,109 @@ export const createOrUpdateTechnician = async (req, res) => {
             return res.status(400).json({ message: 'User is not a technician' });
         }
 
+        if (!Array.isArray(services) || services.some((id) => !getServiceById(id))) {
+            return res.status(400).json({ message: 'Unknown service' });
+        }
+
         // Check if technician profile already exists
         let technician = getTechnicianByUserId(userId);
 
-        if (technician) {
-            // Update existing technician
-            updateTechnician(technician.id, { experience, hourlyRate });
+        // All or nothing, so a bad entry cannot wipe the existing profile
+        runInTransaction(() => {
+            if (technician) {
+                // Update existing technician
+                updateTechnician(technician.id, { experience, hourlyRate });
 
-            // Replace services
-            clearTechnicianServices(technician.id);
-            if (services && Array.isArray(services)) {
-                for (const svcId of services) {
-                    addTechnicianService(technician.id, svcId);
-                }
-            }
-
-            // Replace availability
-            if (availability && typeof availability === 'object') {
-                clearTechnicianAvailability(technician.id);
-                for (const [day, info] of Object.entries(availability)) {
-                    if (info) {
-                        addTechnicianAvailability(technician.id, day, info.start, info.end, info.available);
+                // Replace services
+                clearTechnicianServices(technician.id);
+                if (services && Array.isArray(services)) {
+                    for (const svcId of services) {
+                        addTechnicianService(technician.id, svcId);
                     }
                 }
-            }
 
-            // Replace service areas
-            if (serviceArea && Array.isArray(serviceArea)) {
-                clearTechnicianServiceAreas(technician.id);
-                for (const areaObj of serviceArea) {
-                    if (areaObj.city) {
-                        if (areaObj.areas && Array.isArray(areaObj.areas)) {
-                            for (const a of areaObj.areas) {
-                                addTechnicianServiceArea(technician.id, areaObj.city, a);
-                            }
-                        } else {
-                            addTechnicianServiceArea(technician.id, areaObj.city, '');
+                // Replace availability
+                if (availability && typeof availability === 'object') {
+                    clearTechnicianAvailability(technician.id);
+                    for (const [day, info] of Object.entries(availability)) {
+                        if (info) {
+                            addTechnicianAvailability(technician.id, day, info.start, info.end, info.available);
                         }
                     }
                 }
-            }
 
-            // Replace certifications
-            if (certifications && Array.isArray(certifications)) {
-                clearTechnicianCertifications(technician.id);
-                for (const cert of certifications) {
-                    addTechnicianCertification(technician.id, cert);
-                }
-            }
-
-            // Re-fetch full technician data
-            technician = getTechnicianByUserId(userId);
-        } else {
-            // Create new technician
-            technician = createTechnicianModel({ userId, experience, hourlyRate });
-
-            // Add services
-            if (services && Array.isArray(services)) {
-                for (const svcId of services) {
-                    addTechnicianService(technician.id, svcId);
-                }
-            }
-
-            // Add availability
-            if (availability && typeof availability === 'object') {
-                for (const [day, info] of Object.entries(availability)) {
-                    if (info) {
-                        addTechnicianAvailability(technician.id, day, info.start, info.end, info.available);
-                    }
-                }
-            }
-
-            // Add service areas
-            if (serviceArea && Array.isArray(serviceArea)) {
-                for (const areaObj of serviceArea) {
-                    if (areaObj.city) {
-                        if (areaObj.areas && Array.isArray(areaObj.areas)) {
-                            for (const a of areaObj.areas) {
-                                addTechnicianServiceArea(technician.id, areaObj.city, a);
+                // Replace service areas
+                if (serviceArea && Array.isArray(serviceArea)) {
+                    clearTechnicianServiceAreas(technician.id);
+                    for (const areaObj of serviceArea) {
+                        if (areaObj.city) {
+                            if (areaObj.areas && Array.isArray(areaObj.areas)) {
+                                for (const a of areaObj.areas) {
+                                    addTechnicianServiceArea(technician.id, areaObj.city, a);
+                                }
+                            } else {
+                                addTechnicianServiceArea(technician.id, areaObj.city, '');
                             }
-                        } else {
-                            addTechnicianServiceArea(technician.id, areaObj.city, '');
                         }
                     }
                 }
-            }
 
-            // Add certifications
-            if (certifications && Array.isArray(certifications)) {
-                for (const cert of certifications) {
-                    addTechnicianCertification(technician.id, cert);
+                // Replace certifications
+                if (certifications && Array.isArray(certifications)) {
+                    clearTechnicianCertifications(technician.id);
+                    for (const cert of certifications) {
+                        addTechnicianCertification(technician.id, cert);
+                    }
                 }
-            }
 
-            // Re-fetch to get all related data
-            technician = getTechnicianByUserId(userId);
-        }
+                // Re-fetch full technician data
+                technician = getTechnicianByUserId(userId);
+            } else {
+                // Create new technician
+                technician = createTechnicianModel({ userId, experience, hourlyRate });
+
+                // Add services
+                if (services && Array.isArray(services)) {
+                    for (const svcId of services) {
+                        addTechnicianService(technician.id, svcId);
+                    }
+                }
+
+                // Add availability
+                if (availability && typeof availability === 'object') {
+                    for (const [day, info] of Object.entries(availability)) {
+                        if (info) {
+                            addTechnicianAvailability(technician.id, day, info.start, info.end, info.available);
+                        }
+                    }
+                }
+
+                // Add service areas
+                if (serviceArea && Array.isArray(serviceArea)) {
+                    for (const areaObj of serviceArea) {
+                        if (areaObj.city) {
+                            if (areaObj.areas && Array.isArray(areaObj.areas)) {
+                                for (const a of areaObj.areas) {
+                                    addTechnicianServiceArea(technician.id, areaObj.city, a);
+                                }
+                            } else {
+                                addTechnicianServiceArea(technician.id, areaObj.city, '');
+                            }
+                        }
+                    }
+                }
+
+                // Add certifications
+                if (certifications && Array.isArray(certifications)) {
+                    for (const cert of certifications) {
+                        addTechnicianCertification(technician.id, cert);
+                    }
+                }
+
+                // Re-fetch to get all related data
+                technician = getTechnicianByUserId(userId);
+            }
+        });
 
         res.status(201).json(technician);
     } catch (error) {

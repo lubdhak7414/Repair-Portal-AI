@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea'; // For issue description
 import { useNavigate } from 'react-router-dom'; // add this line at the top
+import { authHeaders } from '@/lib/api';
 
 const apiUrl = import.meta.env.VITE_API_URL;
 
@@ -18,7 +19,6 @@ export function ServiceBooking() {
   const [preferredTime, setPreferredTime] = useState('');
   const [urgency, setUrgency] = useState('');
   const [address, setAddress] = useState('');
-  const [images, setImages] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [services, setServices] = useState([]);
@@ -35,7 +35,7 @@ export function ServiceBooking() {
     // Fetch available services for the booking
     const fetchServices = async () => {
       try {
-        const response = await fetch(`${apiUrl}/services/`);
+        const response = await fetch(`${apiUrl}/services?limit=100`);
         const data = await response.json();
         if (response.ok) {
           setServices(data.services);
@@ -82,15 +82,12 @@ export function ServiceBooking() {
     try {
       const response = await fetch(`${apiUrl}/bookings/`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           user: userID,
           technician: technicianID,
           service: selectedService,
           description: issueDescription,
-          images,
           preferredDate: preferredTime.split('T')[0],
           preferredTime,
           urgency,
@@ -201,16 +198,6 @@ export function ServiceBooking() {
                     onChange={(e) => setAddress(e.target.value)}
                     placeholder="Enter the service address"
                     required
-                  />
-                </div>
-                {/* Images (Optional) */}
-                <div className="grid gap-2">
-                  <label htmlFor="images">Upload Images (Optional)</label>
-                  <Input
-                    id="images"
-                    type="file"
-                    onChange={(e) => setImages([...images, ...e.target.files])}
-                    multiple
                   />
                 </div>
                 {/* Bidding Deadline */}

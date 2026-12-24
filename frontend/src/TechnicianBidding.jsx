@@ -206,13 +206,13 @@ export function TechnicianBiddingPage() {
               >
                 <CardHeader>
                   <div className="flex justify-between items-start">
-                    <CardTitle className="text-lg">{booking.service.name}</CardTitle>
+                    <CardTitle className="text-lg">{booking.serviceData?.name}</CardTitle>
                     <Badge className="bg-orange-500">
                       bidding
                     </Badge>
                   </div>
                   <CardDescription className="text-sm text-muted-foreground">
-                    {booking.service.category}
+                    {booking.serviceData?.category}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
@@ -238,7 +238,7 @@ export function TechnicianBiddingPage() {
                       <span>
                         {booking.estimatedCost > 0
                           ? `$${booking.estimatedCost}`
-                          : `$${booking.service.estimatedPrice.min} - $${booking.service.estimatedPrice.max}`}
+                          : `$${booking.serviceData?.estimatedPrice?.min} - $${booking.serviceData?.estimatedPrice?.max}`}
                       </span>
                     </div>
                   </div>
@@ -261,7 +261,7 @@ export function TechnicianBiddingPage() {
             <DialogHeader>
               <DialogTitle>Job Details</DialogTitle>
               <DialogDescription>
-                {selectedBooking?.service.name} - {selectedBooking && formatDate(selectedBooking.preferredDate)}
+                {selectedBooking?.serviceData?.name} - {selectedBooking && formatDate(selectedBooking.preferredDate)}
               </DialogDescription>
             </DialogHeader>
 
@@ -269,13 +269,13 @@ export function TechnicianBiddingPage() {
               <div className="space-y-2">
                 <h4 className="text-sm font-medium">Service Information:</h4>
                 <div className="text-sm text-muted-foreground space-y-1">
-                  <p><strong>Service:</strong> {selectedBooking?.service.name}</p>
-                  <p><strong>Category:</strong> {selectedBooking?.service.category}</p>
+                  <p><strong>Service:</strong> {selectedBooking?.serviceData?.name}</p>
+                  <p><strong>Category:</strong> {selectedBooking?.serviceData?.category}</p>
                   <p><strong>Description:</strong> {selectedBooking?.description}</p>
                   <p><strong>Date:</strong> {selectedBooking && formatDate(selectedBooking.preferredDate)}</p>
                   <p><strong>Time:</strong> {selectedBooking && formatTime(selectedBooking.preferredTime)}</p>
                   <p><strong>Address:</strong> {selectedBooking?.address}</p>
-                  <p><strong>Estimated Cost Range:</strong> ${selectedBooking?.service.estimatedPrice.min} - ${selectedBooking?.service.estimatedPrice.max}</p>
+                  <p><strong>Estimated Cost Range:</strong> ${selectedBooking?.serviceData?.estimatedPrice?.min} - ${selectedBooking?.serviceData?.estimatedPrice?.max}</p>
                 </div>
               </div>
 
@@ -309,7 +309,7 @@ export function TechnicianBiddingPage() {
             <DialogHeader>
               <DialogTitle>Place Your Bid</DialogTitle>
               <DialogDescription>
-                Submit your offer for {selectedBooking?.service.name}
+                Submit your offer for {selectedBooking?.serviceData?.name}
               </DialogDescription>
             </DialogHeader>
 

@@ -48,7 +48,7 @@ export function getConversationMessages(userId, otherUserId, { page = 1, limit =
   const sql = `
     SELECT * FROM messages
     WHERE (sender_id = ? AND receiver_id = ?) OR (sender_id = ? AND receiver_id = ?)
-    ORDER BY created_at DESC LIMIT ? OFFSET ?
+    ORDER BY id DESC LIMIT ? OFFSET ?
   `;
   const dataParams = [...params, limit, (page - 1) * limit];
   const rows = db.prepare(sql).all(...dataParams).reverse();
@@ -71,14 +71,14 @@ export function getUserConversations(userId) {
     INNER JOIN (
       SELECT
         CASE WHEN sender_id = ? THEN receiver_id ELSE sender_id END AS other_user,
-        MAX(created_at) as max_time
+        MAX(id) as last_id
       FROM messages
       WHERE sender_id = ? OR receiver_id = ?
       GROUP BY other_user
-    ) latest ON m.created_at = latest.max_time
+    ) latest ON m.id = latest.last_id
       AND ((m.sender_id = ? AND m.receiver_id = latest.other_user)
         OR (m.receiver_id = ? AND m.sender_id = latest.other_user))
-    ORDER BY m.created_at DESC
+    ORDER BY m.id DESC
   `).all(userId, userId, userId, userId, userId, userId);
 
   return rows.map(row => ({
@@ -142,14 +142,14 @@ export function getConversationsWithUnreadCount(userId) {
     INNER JOIN (
       SELECT
         CASE WHEN sender_id = ? THEN receiver_id ELSE sender_id END AS other_user,
-        MAX(created_at) as max_time
+        MAX(id) as last_id
       FROM messages
       WHERE sender_id = ? OR receiver_id = ?
       GROUP BY other_user
-    ) latest ON m.created_at = latest.max_time
+    ) latest ON m.id = latest.last_id
       AND ((m.sender_id = ? AND m.receiver_id = latest.other_user)
         OR (m.receiver_id = ? AND m.sender_id = latest.other_user))
-    ORDER BY m.created_at DESC
+    ORDER BY m.id DESC
   `).all(userId, userId, userId, userId, userId, userId, userId, userId);
 
   return rows;

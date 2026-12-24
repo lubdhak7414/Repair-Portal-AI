@@ -2,8 +2,8 @@ import Joi from 'joi';
 
 export const createReviewSchema = Joi.object({
   booking: Joi.alternatives().try(Joi.string(), Joi.number()).required(),
-  user: Joi.alternatives().try(Joi.string(), Joi.number()).required(),
-  technician: Joi.alternatives().try(Joi.string(), Joi.number()).required(),
+  user: Joi.alternatives().try(Joi.string(), Joi.number()),
+  technician: Joi.alternatives().try(Joi.string(), Joi.number()),
   rating: Joi.object({
     overall: Joi.number().integer().min(1).max(5).required(),
     punctuality: Joi.number().integer().min(1).max(5),
@@ -19,5 +19,5 @@ export const createReviewSchema = Joi.object({
 
 export const respondToReviewSchema = Joi.object({
   comment: Joi.string().trim().max(2000).required(),
-  technicianId: Joi.alternatives().try(Joi.string(), Joi.number()).required(),
+  technicianId: Joi.alternatives().try(Joi.string(), Joi.number()),
 });

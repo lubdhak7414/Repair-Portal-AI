@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom'; // Assuming react-router
 import Navbar from './sections/navbar';
 import Footer from './sections/Footer';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { authHeaders } from '@/lib/api';
 
 const apiUrl = import.meta.env.VITE_API_URL;
 
@@ -15,7 +16,7 @@ export function BookingStatus() {
   useEffect(() => {
     const fetchBookingStatus = async () => {
       try {
-        const response = await fetch(`${apiUrl}/bookings/single/${id}`);
+        const response = await fetch(`${apiUrl}/bookings/single/${id}`, { headers: authHeaders() });
         const data = await response.json();
 
         if (!response.ok) throw new Error(data.message || 'Failed to fetch booking status');
@@ -44,8 +45,8 @@ export function BookingStatus() {
             <CardTitle>Booking #{booking.id}</CardTitle>
           </CardHeader>
           <CardContent>
-            <p><strong>Service:</strong> {booking.service?.name}</p>
-            <p><strong>Technician:</strong> {booking.technician?.name || 'Not assigned yet'}</p>
+            <p><strong>Service:</strong> {booking.serviceData?.name}</p>
+            <p><strong>Technician:</strong> {booking.technicianData?.userData?.name || 'Not assigned yet'}</p>
             <p><strong>Status:</strong> <span className="font-bold">{booking.status}</span></p>
             <p><strong>Preferred Date:</strong> {new Date(booking.preferredDate).toLocaleString()}</p>
             <p><strong>Address:</strong> {booking.address}</p>

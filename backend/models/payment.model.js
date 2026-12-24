@@ -56,7 +56,7 @@ export function updatePayment(id, fields) {
   const values = [];
   for (const [key, val] of Object.entries(fields)) {
     if (fieldMap[key]) {
-      if (key === 'gatewayResponse' && typeof val === 'object') {
+      if (key === 'gatewayResponse') {
         sets.push(`${fieldMap[key]} = ?`);
         values.push(JSON.stringify(val));
       } else {

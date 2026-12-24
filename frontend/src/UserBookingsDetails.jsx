@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Calendar, Clock, MapPin, AlertCircle, DollarSign, User, Phone } from 'lucide-react';
+import { authHeaders } from '@/lib/api';
 
 export function UserBookings() {
   const { user } = useAuth();
@@ -32,12 +33,13 @@ export function UserBookings() {
       if (!user || !user.id) return;
       
       try {
-        const response = await fetch(`${apiUrl}/bookings/user/${user.id}`);
+        const response = await fetch(`${apiUrl}/bookings/user/${user.id}`, { headers: authHeaders() });
         const data = await response.json();
         
         if (response.ok) {
           setBookings(data.bookings);
-        } else {
+        } else if (response.status !== 404) {
+          // 404 means no bookings yet, which the empty state covers
           throw new Error(data.message || 'Failed to fetch bookings');
         }
       } catch (err) {
@@ -111,7 +113,7 @@ export function UserBookings() {
     if (booking.isBidding || booking.status === 'bidding') {
       setBidsLoading(true);
       try {
-        const response = await fetch(`${apiUrl}/bids/booking/${booking.id}`);
+        const response = await fetch(`${apiUrl}/bids/booking/${booking.id}`, { headers: authHeaders() });
         const data = await response.json();
         
         if (response.ok) {
@@ -133,7 +135,7 @@ export function UserBookings() {
   const handleAcceptBid = async (bidId) => {
     setActionLoading(true);
     try {
-      const response = await fetch(`${apiUrl}/bids/${bidId}/accept`, { method: 'PUT' });
+      const response = await fetch(`${apiUrl}/bids/${bidId}/accept`, { method: 'PUT', headers: authHeaders() });
       const data = await response.json();
       if (response.ok) {
         setSelectedBooking({ ...selectedBooking, status: 'accepted' });
@@ -163,7 +165,7 @@ export function UserBookings() {
     try {
       const response = await fetch(`${apiUrl}/bookings/cancel/${selectedBooking.id}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ cancellationReason: 'Cancelled by user' })
       });
       
@@ -197,12 +199,28 @@ export function UserBookings() {
     }
 
     setActionLoading(true);
-    // Note: You'll need to implement the reschedule API endpoint
-    setTimeout(() => {
+    try {
+      const response = await fetch(`${apiUrl}/bookings/reschedule/${selectedBooking.id}`, {
+        method: 'PUT',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ preferredDate: new Date(newDateTime).toISOString(), preferredTime: newDateTime })
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        alert(data.message || 'Failed to reschedule booking');
+        return;
+      }
+      const { preferredDate, preferredTime, status } = data.booking;
+      setBookings(bookings.map(b =>
+        b.id === selectedBooking.id ? { ...b, preferredDate, preferredTime, status } : b
+      ));
       alert('Booking rescheduled successfully!');
-      setActionLoading(false);
       setDialogOpen(false);
-    }, 1000);
+    } catch (err) {
+      alert('Failed to reschedule booking');
+    } finally {
+      setActionLoading(false);
+    }
   };
 
   if (userLoading) {
@@ -273,14 +291,14 @@ export function UserBookings() {
                 <CardHeader className="pb-3">
                   <div className="flex justify-between items-start mb-2">
                     <CardTitle className="text-lg font-semibold text-gray-300">
-                      {booking.service?.name || 'Service'}
+                      {booking.serviceData?.name || 'Service'}
                     </CardTitle>
                     <Badge className={`text-white ${getStatusColor(booking.status)}`}>
                       {booking.status}
                     </Badge>
                   </div>
                   <CardDescription className="text-sm text-gray-200">
-                    {booking.service?.category || 'General'}
+                    {booking.serviceData?.category || 'General'}
                     {booking.isBidding && (
                       <span className="ml-2 text-orange-600 font-medium">• Bidding</span>
                     )}
@@ -309,15 +327,15 @@ export function UserBookings() {
                       <span>
                         {booking.estimatedCost > 0 
                           ? `৳${booking.estimatedCost}` 
-                          : booking.service?.estimatedPrice 
-                            ? `৳${booking.service.estimatedPrice.min} - ৳${booking.service.estimatedPrice.max}`
+                          : booking.serviceData?.estimatedPrice 
+                            ? `৳${booking.serviceData.estimatedPrice.min} - ৳${booking.serviceData.estimatedPrice.max}`
                             : 'Price TBD'}
                       </span>
                     </div>
                     {booking.technician && (
                       <div className="flex items-center gap-2 text-sm text-gray-200">
                         <User className="h-4 w-4 text-purple-500" />
-                        <span>{booking.technician.user?.name || booking.technician.name || 'Technician assigned'}</span>
+                        <span>{booking.technicianData?.userData?.name || 'Technician assigned'}</span>
                       </div>
                     )}
                   </div>
@@ -347,7 +365,7 @@ export function UserBookings() {
                 Manage Booking
               </DialogTitle>
               <DialogDescription className="text-gray-200">
-                {selectedBooking?.service?.name} - {selectedBooking && formatDate(selectedBooking.preferredDate)}
+                {selectedBooking?.serviceData?.name} - {selectedBooking && formatDate(selectedBooking.preferredDate)}
               </DialogDescription>
             </DialogHeader>
             
@@ -356,8 +374,8 @@ export function UserBookings() {
               <div className="p-4 rounded-lg">
                 <h4 className="text-sm font-semibold text-gray-300 mb-3">Booking Details</h4>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
-                  <div><span className="font-medium text-gray-200">Service:</span> {selectedBooking?.service?.name}</div>
-                  <div><span className="font-medium text-gray-200">Category:</span> {selectedBooking?.service?.category}</div>
+                  <div><span className="font-medium text-gray-200">Service:</span> {selectedBooking?.serviceData?.name}</div>
+                  <div><span className="font-medium text-gray-200">Category:</span> {selectedBooking?.serviceData?.category}</div>
                   <div><span className="font-medium text-gray-200">Date:</span> {selectedBooking && formatDate(selectedBooking.preferredDate)}</div>
                   <div><span className="font-medium text-gray-200">Time:</span> {selectedBooking && formatTime(selectedBooking.preferredTime)}</div>
                   <div className="md:col-span-2"><span className="font-medium text-gray-200">Address:</span> {selectedBooking?.address}</div>
@@ -383,8 +401,8 @@ export function UserBookings() {
                       <User className="h-5 w-5 text-blue-600" />
                     </div>
                     <div>
-                      <p className="font-medium text-gray-300">{selectedBooking.technician.user?.name || selectedBooking.technician.name}</p>
-                      <p className="text-sm text-gray-200">{selectedBooking.technician.user?.phone || selectedBooking.technician.phone}</p>
+                      <p className="font-medium text-gray-300">{selectedBooking.technicianData?.userData?.name}</p>
+                      <p className="text-sm text-gray-200">{selectedBooking.technicianData?.userData?.phone}</p>
                     </div>
                   </div>
                 </div>
@@ -428,10 +446,10 @@ export function UserBookings() {
                           <CardContent className="p-4">
                             <div className="flex justify-between items-start mb-3">
                               <div>
-                                <h5 className="font-semibold text-gray-300">{bid.technician?.user?.name || bid.technician?.name}</h5>
+                                <h5 className="font-semibold text-gray-300">{bid.technicianData?.name}</h5>
                                 <div className="flex items-center gap-1 text-sm text-gray-200 mt-1">
                                   <Phone className="h-3 w-3" />
-                                  <span>{bid.technician?.user?.phone || bid.technician?.phone}</span>
+                                  <span>{bid.technicianData?.phone}</span>
                                 </div>
                               </div>
                               <Badge className="bg-green-600 hover:bg-green-700 text-white">

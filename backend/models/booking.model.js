@@ -116,6 +116,15 @@ export function getAllBookings({ status, userId, technicianId, serviceId, isBidd
   return rows.map(rowToBooking).map(b => { b.images = getBookingImages(b.id); return b; });
 }
 
+export function declineBooking(bookingId, technicianId) {
+  getDb().prepare('INSERT OR IGNORE INTO booking_declines (booking_id, technician_id) VALUES (?, ?)').run(bookingId, technicianId);
+}
+
+export function getDeclinedBookingIds(technicianId) {
+  const rows = getDb().prepare('SELECT booking_id FROM booking_declines WHERE technician_id = ?').all(technicianId);
+  return new Set(rows.map(r => r.booking_id));
+}
+
 export function updateBooking(id, fields) {
   const db = getDb();
   const fieldMap = {
@@ -143,9 +152,16 @@ export function updateBooking(id, fields) {
       values.push(val);
     }
   }
-  if (sets.length === 0) return getBookingById(id);
+  if (sets.length === 0 && !Array.isArray(fields.images)) return getBookingById(id);
   sets.push("updated_at = datetime('now')");
   values.push(id);
+  // Count the job once, when the booking first becomes completed
+  if (fields.status === 'completed') {
+    db.prepare(`
+      UPDATE technicians SET total_jobs = total_jobs + 1
+      WHERE id = (SELECT COALESCE(?, technician_id) FROM bookings WHERE id = ? AND status != 'completed')
+    `).run(fields.technician ?? null, id);
+  }
   db.prepare(`UPDATE bookings SET ${sets.join(', ')} WHERE id = ?`).run(...values);
 
   if (fields.images && Array.isArray(fields.images)) {
@@ -221,7 +237,7 @@ export function getBookingsForTechnicianOrPendingServices(technicianId, serviceI
   const sql = `
     SELECT * FROM bookings
     WHERE technician_id = ?
-       OR (status = 'pending' AND service_id IN (${placeholders}))
+       OR (status = 'pending' AND technician_id IS NULL AND service_id IN (${placeholders}))
     ORDER BY created_at DESC
   `;
   const rows = db.prepare(sql).all(technicianId, ...serviceIds);

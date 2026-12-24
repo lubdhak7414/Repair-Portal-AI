@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { useSocket } from '../context/useSocket';
 import Cross from '../assets/close (1).png';
+import { authHeaders } from '@/lib/api';
 
 
 const ChatBox = ({ currentUser, otherUser, onClose }) => {
@@ -20,15 +21,15 @@ const ChatBox = ({ currentUser, otherUser, onClose }) => {
   useEffect(() => {
     const fetchMessages = async () => {
       try {
-        const res = await axios.get(`${apiUrl}/messages/${currentUser.id}/${otherUser.id}`);
-        setMessages(res.data);
+        const res = await axios.get(`${apiUrl}/messages/${currentUser.id}/${otherUser.id}`, { headers: authHeaders() });
+        setMessages(res.data.messages);
       } catch (err) {
         console.error('Error fetching messages:', err);
       }
     };
     const markAsRead = async () => {
       try {
-        await axios.put(`${apiUrl}/messages/markRead/${currentUser.id}/${otherUser.id}`);
+        await axios.put(`${apiUrl}/messages/markRead/${currentUser.id}/${otherUser.id}`, null, { headers: authHeaders() });
       } catch (err) {
         console.error('Error marking messages as read:', err);
       }
@@ -43,15 +44,19 @@ const ChatBox = ({ currentUser, otherUser, onClose }) => {
       const handleReceiveMessage = (message) => {
         setMessages(prev => [...prev, message]);
         // If the new message is from the other user, mark it as read immediately if chat is open
-        if (message.sender.id !== currentUser.id) {
+        if (message.sender !== currentUser.id) {
           markAsRead();
         }
       };
       
       socket.on('receiveMessage', handleReceiveMessage);
+      // A reconnected socket is in no rooms until it joins again
+      const rejoin = () => socket.emit('joinConversation', conversationId);
+      socket.on('connect', rejoin);
       
       return () => {
         socket.off('receiveMessage', handleReceiveMessage);
+        socket.off('connect', rejoin);
         socket.emit('leaveConversation', conversationId);
       };
     }
@@ -76,10 +81,10 @@ const ChatBox = ({ currentUser, otherUser, onClose }) => {
       content: newMessage.trim(),
     };
 
-    if (socket) {
-      socket.emit('sendMessage', messageData);
-    }
+    // Keep the text in the box while there is no connection, so it is not lost
+    if (!socket?.connected) return;
 
+    socket.emit('sendMessage', messageData);
     setNewMessage('');
   };
   return (
@@ -93,7 +98,7 @@ const ChatBox = ({ currentUser, otherUser, onClose }) => {
         {messages.map((msg) => (
           <div 
             key={msg.id} 
-            className={`message ${msg.sender.id === currentUser.id ? 'sent' : 'received'}`}
+            className={`message ${msg.sender === currentUser.id ? 'sent' : 'received'}`}
           >
             <div className="message-sender">
               {/* <img 

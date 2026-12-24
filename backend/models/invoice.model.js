@@ -67,6 +67,11 @@ export function getInvoiceById(id) {
   return rowToInvoice(db.prepare('SELECT * FROM invoices WHERE id = ?').get(id));
 }
 
+export function getInvoiceByNumber(invoiceNumber) {
+  const db = getDb();
+  return rowToInvoice(db.prepare('SELECT * FROM invoices WHERE invoice_number = ?').get(invoiceNumber));
+}
+
 export function getInvoiceByBooking(bookingId) {
   const db = getDb();
   return rowToInvoice(db.prepare('SELECT * FROM invoices WHERE booking_id = ?').get(bookingId));

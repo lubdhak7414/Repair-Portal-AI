@@ -94,7 +94,7 @@ function getTechnicianCertifications(technicianId) {
 
 export function getAllTechnicians() {
   const db = getDb();
-  const rows = db.prepare('SELECT * FROM technicians').all();
+  const rows = db.prepare('SELECT t.* FROM technicians t INNER JOIN users u ON u.id = t.user_id WHERE u.is_active = 1').all();
   return rows.map(r => getTechnicianById(r.id));
 }
 
@@ -102,13 +102,14 @@ export function searchTechnicians({ service, city, area, minRating, maxRate, min
   const db = getDb();
   let sql = 'SELECT DISTINCT t.* FROM technicians t';
   const joins = [];
-  const conditions = ['t.is_available = 1'];
+  const conditions = ['t.is_available = 1', 't.user_id IN (SELECT id FROM users WHERE is_active = 1)'];
   const params = [];
 
   if (service) {
     joins.push('INNER JOIN technician_services ts ON t.id = ts.technician_id');
-    conditions.push('ts.service_id = ?');
-    params.push(service);
+    const ids = [].concat(service);
+    conditions.push(`ts.service_id IN (${ids.map(() => '?').join(',')})`);
+    params.push(...ids);
   }
   if (city || area) {
     joins.push('LEFT JOIN technician_service_areas tsa ON t.id = tsa.technician_id');
@@ -234,4 +235,14 @@ export function technicianHasService(technicianId, serviceId) {
   const db = getDb();
   const row = db.prepare('SELECT 1 FROM technician_services WHERE technician_id = ? AND service_id = ?').get(technicianId, serviceId);
   return !!row;
+}
+
+export function getServiceIdsMatching(nameOrCategory) {
+  const db = getDb();
+  return db.prepare('SELECT id FROM services WHERE name = ? COLLATE NOCASE OR category = ? COLLATE NOCASE')
+    .all(nameOrCategory, nameOrCategory).map(r => r.id);
+}
+
+export function runInTransaction(fn) {
+  return getDb().transaction(fn)();
 }

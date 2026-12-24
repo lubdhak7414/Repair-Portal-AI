@@ -96,9 +96,10 @@ const TechnicianDashboard = () => {
           cancellationReason: reason 
         }
       );
-      setBookings(bookings.map(booking => 
-        booking.id === bookingId ? data : booking
-      ));
+      // A declined open request stays pending for other technicians: drop it from this list
+      setBookings(data.status === 'pending'
+        ? bookings.filter(booking => booking.id !== bookingId)
+        : bookings.map(booking => booking.id === bookingId ? data : booking));
       // Refresh counts after status change
       const counts = { ...bookingCounts };
       if (status === 'cancelled') {

@@ -41,6 +41,9 @@ export const AuthProvider = ({ children }) => {
 
   // Login function to set user, token, and role
   const login = (userData, tokenData) => {
+    // Written here as well as in the effect: pages opened by the same render
+    // fetch their data before that effect runs.
+    localStorage.setItem('token', tokenData);
     setUser(userData);
     setToken(tokenData);
     setRole(userData.role);

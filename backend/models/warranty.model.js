@@ -66,6 +66,11 @@ export function getWarrantyById(id) {
   return rowToWarranty(db.prepare('SELECT * FROM warranties WHERE id = ?').get(id));
 }
 
+export function getWarrantyByNumber(warrantyNumber) {
+  const db = getDb();
+  return rowToWarranty(db.prepare('SELECT * FROM warranties WHERE warranty_number = ?').get(warrantyNumber));
+}
+
 export function getWarrantyByBooking(bookingId) {
   const db = getDb();
   return rowToWarranty(db.prepare('SELECT * FROM warranties WHERE booking_id = ?').get(bookingId));
@@ -77,9 +82,9 @@ export function getUserWarranties(userId, { status, page = 1, limit = 10 } = {})
   const params = [userId];
 
   if (status === 'active') {
-    sql += ' AND is_active = 1 AND expiry_date > datetime("now")';
+    sql += " AND is_active = 1 AND expiry_date > datetime('now')";
   } else if (status === 'expired') {
-    sql += ' AND expiry_date < datetime("now")';
+    sql += " AND expiry_date < datetime('now')";
   }
 
   const countSql = sql.replace('SELECT *', 'SELECT COUNT(*) as total');

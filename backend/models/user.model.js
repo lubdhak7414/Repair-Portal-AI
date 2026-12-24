@@ -22,6 +22,17 @@ function rowToUser(row) {
   };
 }
 
+function withoutPassword(user) {
+  if (!user) return null;
+  const { password: _pw, ...rest } = user;
+  return rest;
+}
+
+/** Fields safe to show to other users. */
+export function publicUser(user) {
+  return user ? { id: user.id, name: user.name, picture: user.picture } : null;
+}
+
 export function createUser({ name, email, phone, password, role, address, picture }) {
   const db = getDb();
   const stmt = db.prepare(`
@@ -39,7 +50,7 @@ export function createUser({ name, email, phone, password, role, address, pictur
 
 export function getUserById(id) {
   const db = getDb();
-  return rowToUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id));
+  return withoutPassword(rowToUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id)));
 }
 
 export function getUserByEmail(email) {
@@ -49,17 +60,17 @@ export function getUserByEmail(email) {
 
 export function getAllUsers() {
   const db = getDb();
-  return db.prepare('SELECT * FROM users').all().map(rowToUser);
+  return db.prepare('SELECT * FROM users').all().map(rowToUser).map(withoutPassword);
 }
 
 export function getUsersByRole(role) {
   const db = getDb();
-  return db.prepare('SELECT * FROM users WHERE role = ?').all(role).map(rowToUser);
+  return db.prepare('SELECT * FROM users WHERE role = ?').all(role).map(rowToUser).map(withoutPassword);
 }
 
 export function updateUser(id, fields) {
   const db = getDb();
-  const allowed = ['name', 'phone', 'picture', 'address_street', 'address_city', 'address_area', 'address_postal_code', 'is_active', 'password'];
+  const allowed = ['name', 'phone', 'picture', 'address_street', 'address_city', 'address_area', 'address_postal_code', 'is_active', 'password', 'role'];
   const sets = [];
   const values = [];
   for (const [key, val] of Object.entries(fields)) {
@@ -82,5 +93,5 @@ export function deleteUser(id) {
 
 export function searchUsersByName(name) {
   const db = getDb();
-  return db.prepare('SELECT * FROM users WHERE name LIKE ?').all(`%${name}%`).map(rowToUser);
+  return db.prepare('SELECT * FROM users WHERE name LIKE ?').all(`%${name}%`).map(rowToUser).map(withoutPassword);
 }

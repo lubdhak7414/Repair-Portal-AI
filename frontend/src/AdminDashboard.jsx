@@ -5,6 +5,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Bar, Doughnut } from 'react-chartjs-2';
+import { authHeaders } from '@/lib/api';
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -35,7 +36,7 @@ const apiUrl = import.meta.env.VITE_API_URL;
 const endpoints = [
   { key: 'users', url: `${apiUrl}/users`, label: 'Users' },
   { key: 'bookings', url: `${apiUrl}/bookings`, label: 'Bookings' },
-  { key: 'services', url: `${apiUrl}/services`, label: 'Services' },
+  { key: 'services', url: `${apiUrl}/services?limit=100`, label: 'Services' },
 ];
 
 function getUserStats(users) {
@@ -50,10 +51,11 @@ function getUserStats(users) {
 }
 
 function getBookingStats(bookings) {
-  if (!Array.isArray(bookings)) return { total: 0, pending: 0, accepted: 0, completed: 0, cancelled: 0, inProgress: 0 };
-  const stats = { total: bookings.length, pending: 0, accepted: 0, completed: 0, cancelled: 0, inProgress: 0 };
+  if (!Array.isArray(bookings)) return { total: 0, bidding: 0, pending: 0, accepted: 0, completed: 0, cancelled: 0, inProgress: 0 };
+  const stats = { total: bookings.length, bidding: 0, pending: 0, accepted: 0, completed: 0, cancelled: 0, inProgress: 0 };
   bookings.forEach(b => {
     switch(b.status) {
+      case 'bidding': stats.bidding++; break;
       case 'pending': stats.pending++; break;
       case 'accepted': stats.accepted++; break;
       case 'completed': stats.completed++; break;
@@ -85,7 +87,7 @@ function AdminDashboard() {
       const results = {};
       try {
         for (const ep of endpoints) {
-          const res = await fetch(ep.url);
+          const res = await fetch(ep.url, { headers: authHeaders() });
           const json = await res.json();
           results[ep.key] = json;
         }
@@ -113,11 +115,11 @@ function AdminDashboard() {
   };
 
   const bookingChartData = {
-    labels: ['Pending', 'Accepted', 'In Progress', 'Completed', 'Cancelled'],
+    labels: ['Bidding', 'Pending', 'Accepted', 'In Progress', 'Completed', 'Cancelled'],
     datasets: [{
       label: 'Bookings',
-      data: [bookingStats.pending, bookingStats.accepted, bookingStats.inProgress, bookingStats.completed, bookingStats.cancelled],
-      backgroundColor: ['#fbbf24', '#22c55e', '#3b82f6', '#10b981', '#ef4444'],
+      data: [bookingStats.bidding, bookingStats.pending, bookingStats.accepted, bookingStats.inProgress, bookingStats.completed, bookingStats.cancelled],
+      backgroundColor: ['#f97316', '#fbbf24', '#22c55e', '#3b82f6', '#10b981', '#ef4444'],
       borderWidth: 1,
       borderColor: '#374151',
     }],
@@ -296,8 +298,9 @@ function AdminDashboard() {
           </TabsContent>
 
           <TabsContent value="bookings" className="space-y-6">
-            <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
+            <div className="grid grid-cols-2 md:grid-cols-6 gap-4 mb-6">
               {[
+                { label: 'Bidding', count: bookingStats.bidding, color: 'bg-orange-900 text-orange-300' },
                 { label: 'Pending', count: bookingStats.pending, color: 'bg-yellow-900 text-yellow-300' },
                 { label: 'Accepted', count: bookingStats.accepted, color: 'bg-green-900 text-green-300' },
                 { label: 'In Progress', count: bookingStats.inProgress, color: 'bg-blue-900 text-blue-300' },
@@ -324,8 +327,8 @@ function AdminDashboard() {
                   {data.bookings?.slice(0, 5).map((booking) => (
                     <div key={booking.id} className="flex items-center justify-between p-3 rounded-lg">
                       <div>
-                        <p className="font-medium">{booking.service?.name}</p>
-                        <p className="text-sm text-gray-400">{booking.user?.name} • {booking.address}</p>
+                        <p className="font-medium">{booking.serviceData?.name}</p>
+                        <p className="text-sm text-gray-400">{booking.userData?.name} • {booking.address}</p>
                       </div>
                       <div className="text-right">
                         <Badge variant={

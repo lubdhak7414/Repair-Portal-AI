@@ -13,15 +13,16 @@ The project runs on a single SQLite database, so there is no external database s
 - Email and password accounts with three roles: customer, technician, and admin (JWT auth).
 - Searchable catalog of repair services with categories and price estimates.
 - Technician search and profiles.
-- Service booking with photo uploads so technicians have context before accepting.
+- Service booking with technician bidding. Photo upload on bookings is not wired up yet.
 - Live booking status (pending, accepted, completed, cancelled) with real-time notifications.
 - Technician bidding as an alternative to direct booking.
 - AI repair diagnosis using Google Gemini, from a text description and optional images.
-- Payments with a configurable platform fee.
-- PDF invoice generation and warranty cards with QR codes.
+- Payment records with a configurable platform fee. No payment gateway is connected; the payment page is a mock.
+- PDF invoice generation and warranty cards with QR codes. Downloading a PDF needs the owner's or an admin's login token.
 - Ratings and reviews after a completed job.
 - Real-time chat between customers and technicians over Socket.io.
-- Admin dashboard for managing services and users.
+- Admin dashboard with user, booking and service statistics. Management actions are available through the API.
+- The technician onboarding page does not save yet. Technicians need a profile (`POST /api/technicians`) before they can bid.
 - Security defaults: Helmet headers, request rate limiting, bcrypt password hashing, and soft deletes.
 
 ## Installation
@@ -57,7 +58,7 @@ cp .env.example .env
 cp frontend/.env.example frontend/.env
 ```
 
-At minimum, set `JWT_SECRET` in `.env`. Set `GEMINI_API_KEY` too if you plan to use AI diagnosis. See [Configuration](#configuration) for the full list.
+At minimum, set `JWT_SECRET` in `.env`. The server will not start with the example value. Set `GEMINI_API_KEY` too if you plan to use AI diagnosis. See [Configuration](#configuration) for the full list.
 
 ### Database setup
 
@@ -91,6 +92,8 @@ Backend variables go in `.env` at the project root.
 | `JWT_SECRET`           | Secret used to sign JWT auth tokens.                       | Yes      |
 | `GEMINI_API_KEY`       | Google Gemini API key for AI diagnosis.                    | For AI   |
 | `DB_PATH`              | SQLite file path. Defaults to `backend/data/repair-portal.db`. | No   |
+| `TRUST_PROXY`          | Number of reverse proxies in front of the API (e.g. `1`). Without it all visitors behind a proxy share one rate limit. | No |
+| `RATE_LIMIT_MAX`       | Requests per visitor per 15 minutes. Defaults to `1000`.   | No       |
 | `CORS_ORIGIN`          | Allowed frontend origin. Defaults to `http://localhost:5173`. | No    |
 | `PLATFORM_FEE_PERCENT` | Platform fee percentage on payments. Defaults to `5`.      | No       |
 
@@ -172,6 +175,8 @@ npm install --prefix frontend
 npm run build --prefix frontend
 ```
 
+**If you set `DB_PATH` in `.env` before this version:** it was ignored, so your data is in `backend/data/repair-portal.db`. Stop the app and copy that file (with any `-wal` and `-shm` files beside it) to `DB_PATH` before starting again. The app refuses to start until you do.
+
 If a future change alters table structure, back up first with `npm run backup-db`, since there is no automated migration tool.
 
 ## Development
@@ -202,6 +207,8 @@ ESLint is configured for the frontend:
 ```bash
 npm run lint
 ```
+
+This currently fails: ESLint 9 is installed but the config is still in the old `.eslintrc.cjs` format.
 
 ### Formatting
 
@@ -252,6 +259,8 @@ Notes for production:
 
 - Rate limiting and Helmet are on by default.
 - Run behind HTTPS (terminate TLS at your reverse proxy or load balancer).
+- Behind a reverse proxy, set `TRUST_PROXY=1`.
+- A job booked directly (without bids) can only be paid after an admin sets its `finalCost`.
 - SQLite handles modest concurrency well. If you expect heavy parallel writes, plan accordingly, since writes are serialized.
 
 ## Troubleshooting
@@ -301,7 +310,7 @@ No. The schema is defined in `backend/config/schema.sql` and applied on startup 
    ```
 4. Push the branch and open a pull request against `main`.
 
-Before opening a PR, run `npm test` and `npm run lint` and make sure both pass.
+Before opening a PR, run `npm test` and make sure it passes.
 
 ## License
 

@@ -15,6 +15,7 @@ const ProfilePage = () => {
     phone: user?.phone || '',
     picture: user?.picture || '',
     password: '',
+    currentPassword: '',
     street: user?.address?.street || '',
     city: user?.address?.city || '',
     area: user?.address?.area || '',
@@ -47,6 +48,7 @@ const ProfilePage = () => {
     // Only include password if it's set
     if (formData.password) {
       payload.password = formData.password;
+      payload.currentPassword = formData.currentPassword;
     }
 
     try {
@@ -61,6 +63,7 @@ const ProfilePage = () => {
       const data = await response.json();
       if (response.ok) {
         alert('Profile updated!');
+        setFormData((prev) => ({ ...prev, password: '', currentPassword: '' }));
         // Optionally update local user state here
       } else {
         alert(data.message || 'Failed to update profile');
@@ -120,7 +123,18 @@ const ProfilePage = () => {
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium mb-1">Password</label>
+                <label className="block text-sm font-medium mb-1">Current Password</label>
+                <Input
+                  name="currentPassword"
+                  type="password"
+                  value={formData.currentPassword}
+                  onChange={handleChange}
+                  placeholder="Needed only to set a new password"
+                  autoComplete="current-password"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">New Password</label>
                 <Input
                   name="password"
                   type="password"

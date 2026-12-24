@@ -7,6 +7,12 @@ const api = axios.create({
   },
 });
 
+// For the pages that call fetch/axios directly
+export const authHeaders = (extra = {}) => ({
+  ...extra,
+  Authorization: `Bearer ${localStorage.getItem('token')}`,
+});
+
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('token');
   if (token) {

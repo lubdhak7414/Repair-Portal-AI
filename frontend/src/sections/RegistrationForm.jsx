@@ -25,6 +25,8 @@ export function RegistrationForm({ onSwitchToLogin }) {
     picture: '',
   });
 
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
   const { login } = useAuth(); // Destructure login from AuthContext
   const navigate = useNavigate();
 
@@ -39,9 +41,11 @@ export function RegistrationForm({ onSwitchToLogin }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
+    setError('');
+
     // Validate if passwords match
     if (formData.password !== formData.confirmPassword) {
-      alert('Passwords do not match!');
+      setError('Passwords do not match!');
       return;
     }
 
@@ -61,34 +65,30 @@ export function RegistrationForm({ onSwitchToLogin }) {
     };
 
     const apiUrl = import.meta.env.VITE_API_URL;
-
-    const response = await fetch(`${apiUrl}/users`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(userData),
-    });
-
-    if (response.ok) {
-      const result = await response.json();
-      
-      // After successful registration, log the user in
-      login(result.user, result.token); // Assuming the API sends back user and token
-
-      // Redirect to the appropriate page based on the role
-      if (isTechnician) {
-        // Redirect to technician-specific page
-        navigate('/technician-dashboard');
-      } else {
-        // Redirect to the regular user dashboard
-        navigate('/dashboard');
+    const post = async (path, body) => {
+      const response = await fetch(`${apiUrl}${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.errors?.map((item) => item.message).join(', ') || data.message || 'Registration failed');
       }
-    } else {
-      // Handle API errors (e.g., email already exists)
-      const errorData = await response.json();
-      console.error('Registration failed:', errorData);
-      // Optionally show a user-friendly error message
+      return data;
+    };
+
+    setLoading(true);
+    try {
+      await post('/users', userData);
+      // Registration returns no token, so log in with the same details
+      const { user, token } = await post('/users/login', { email: userData.email, password: userData.password });
+      login(user, token);
+      navigate(user.role === 'technician' ? `/technician-onboarding/${user.id}` : '/service-booking');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -246,11 +246,14 @@ export function RegistrationForm({ onSwitchToLogin }) {
             </div>
           </div>
           
+          {error && <p className="text-red-500 text-sm mt-4">{error}</p>}
+
           <CardFooter className="flex-col gap-2 mt-6 p-0">
-            <Button type="submit" className="w-full">
+            <Button type="submit" className="w-full" disabled={loading}>
               Sign Up
             </Button>
             <Button 
+              type="button"
               variant="outline" 
               className="w-full" 
               onClick={onSwitchToLogin ? onSwitchToLogin : () => {}}
