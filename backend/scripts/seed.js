@@ -10,14 +10,15 @@ import { createInvoice } from '../models/invoice.model.js';
 import { createWarranty } from '../models/warranty.model.js';
 import { createReview } from '../models/review.model.js';
 
+// getDb's module has loaded .env, so NODE_ENV set there is seen
+if (process.env.NODE_ENV === 'production') {
+  console.error('Refusing to seed production database.');
+  process.exit(1);
+}
+
 const db = getDb();
 
 async function seed() {
-  if (process.env.NODE_ENV === 'production') {
-    console.error('Refusing to seed production database.');
-    process.exit(1);
-  }
-
   console.log('Seeding database...');
 
   // Clear existing data (in reverse dependency order)

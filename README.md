@@ -92,6 +92,8 @@ Backend variables go in `.env` at the project root.
 | `JWT_SECRET`           | Secret used to sign JWT auth tokens.                       | Yes      |
 | `GEMINI_API_KEY`       | Google Gemini API key for AI diagnosis.                    | For AI   |
 | `DB_PATH`              | SQLite file path. Defaults to `backend/data/repair-portal.db`. | No   |
+| `TRUST_PROXY`          | Number of reverse proxies in front of the API (e.g. `1`). Without it all visitors behind a proxy share one rate limit. | No |
+| `RATE_LIMIT_MAX`       | Requests per visitor per 15 minutes. Defaults to `1000`.   | No       |
 | `CORS_ORIGIN`          | Allowed frontend origin. Defaults to `http://localhost:5173`. | No    |
 | `PLATFORM_FEE_PERCENT` | Platform fee percentage on payments. Defaults to `5`.      | No       |
 
@@ -172,6 +174,8 @@ npm install --prefix frontend
 # 4. Rebuild the frontend for production
 npm run build --prefix frontend
 ```
+
+**If you set `DB_PATH` in `.env` before this version:** it was ignored, so your data is in `backend/data/repair-portal.db`. Stop the app and copy that file (with any `-wal` and `-shm` files beside it) to `DB_PATH` before starting again. The app refuses to start until you do.
 
 If a future change alters table structure, back up first with `npm run backup-db`, since there is no automated migration tool.
 
@@ -255,6 +259,8 @@ Notes for production:
 
 - Rate limiting and Helmet are on by default.
 - Run behind HTTPS (terminate TLS at your reverse proxy or load balancer).
+- Behind a reverse proxy, set `TRUST_PROXY=1`.
+- A job booked directly (without bids) can only be paid after an admin sets its `finalCost`.
 - SQLite handles modest concurrency well. If you expect heavy parallel writes, plan accordingly, since writes are serialized.
 
 ## Troubleshooting
