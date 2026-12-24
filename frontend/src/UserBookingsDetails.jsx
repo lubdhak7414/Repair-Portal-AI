@@ -38,7 +38,8 @@ export function UserBookings() {
         
         if (response.ok) {
           setBookings(data.bookings);
-        } else {
+        } else if (response.status !== 404) {
+          // 404 means no bookings yet, which the empty state covers
           throw new Error(data.message || 'Failed to fetch bookings');
         }
       } catch (err) {
